@@ -4,6 +4,7 @@ import {
   cancelTemplate,
   confirmTemplate,
   fetchReview,
+  retryAnalysis,
   watchReview,
 } from "./template-review-client";
 import type { TemplateReview } from "./templates";
@@ -107,6 +108,37 @@ describe("cancelTemplate", () => {
     expect(
       await cancelTemplate(ID, respond(409, { code: "INVALID_STATE" })),
     ).toEqual({ ok: false, code: "INVALID_STATE" });
+  });
+});
+
+describe("retryAnalysis", () => {
+  it("posts to the retry route", async () => {
+    const fetchImpl = respond(200, { id: ID, status: "analyzing" });
+
+    expect(await retryAnalysis(ID, fetchImpl)).toEqual({ ok: true });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`/api/templates/${ID}/retry`);
+    expect(init.method).toBe("POST");
+  });
+
+  it("returns the code when the API refuses", async () => {
+    expect(
+      await retryAnalysis(ID, respond(409, { code: "INVALID_STATE" })),
+    ).toEqual({ ok: false, code: "INVALID_STATE" });
+  });
+
+  it("returns no code when the request cannot be made", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error("offline");
+    });
+
+    expect(await retryAnalysis(ID, fetchImpl)).toEqual({
+      ok: false,
+      code: undefined,
+    });
   });
 });
 

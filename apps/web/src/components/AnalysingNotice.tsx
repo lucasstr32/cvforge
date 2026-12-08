@@ -16,7 +16,7 @@ export function AnalysingNotice() {
   }, []);
   return (
     <div className={styles.notice} aria-live="polite" aria-busy="true">
-      <Spinner label="Analysing the template… usually under a minute." />
+      <Spinner label="Analysing the template… this can take several minutes." />
       <p>You can leave this page open.</p>
       <p className={styles.elapsed} aria-hidden="true">
         {seconds} s

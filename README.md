@@ -65,7 +65,7 @@ Needs Docker with Compose v2, Node 22, Python 3.12+ and `uv`.
    | Real model (Azure)  | `LLM_MODE=live`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_KEY`                                                                      |
    | Real model (Gemini) | `LLM_PROVIDER=gemini`, `LLM_MODE=live`, `GEMINI_MODEL` (for example `gemini-3.5-flash-lite`; Gemini 3 or later only), `GEMINI_API_KEY` (from Google AI Studio)   |
 
-   Keep `LLM_TPM_BUDGET` under the model's tokens-per-minute limit. `LLM_MAX_OUTPUT_TOKENS` is optional and overrides the output limit of each call; Gemini needs more output tokens than the Azure defaults allow for a template map, so set it to about `8192` with Gemini.
+   Keep `LLM_TPM_BUDGET` under the model's tokens-per-minute limit. `LLM_MAX_OUTPUT_TOKENS` is optional and overrides the output limit of each call; Gemini needs more output tokens than the Azure defaults allow for a template map, so set it to about `8192` with Gemini. `GEMINI_REVIEW_MODEL` (optional) names a second model that reviews each template map; `TEMPLATE_ANALYSIS_MAX_CALLS` (default 10) caps the calls of one analysis.
 
 3. `scripts/run-local.sh`, then open <http://localhost:3000/setup> with your setup code. Emails are written to a local folder printed at startup.
 4. Upload `fixtures/synthetic/templates/base.docx`, confirm it, create a position and upload a CV from `fixtures/synthetic/cvs/`.
@@ -86,13 +86,12 @@ npm run lint && npm run typecheck && npm run test:unit
 
 ## Known limits and next steps
 
-- Template analysis can fail on some designs and succeed on a retry; a multi-round analysis with a reviewer pass is next.
+- Template analysis is not deterministic: a hard template can still fail after every repair round; the Manager can retry it from the review page.
 - Postgres and Storage use public endpoints behind Entra authentication; private networking is next.
 - One worker and an in-memory token budget: scaling out needs a shared limiter.
 - On the Gemini free tier the per-day request cap ends in `AI_DAILY_LIMIT`; it is not retried.
 - Inputs are trimmed with a local token estimate while the budget uses the provider's count, so a request can rarely still be refused as too large.
-- The Gemini provider settings in the Bicep files have not been deployed.
-- With Gemini, template analysis does not yet pass validation on every template; repair rounds for the analysis are planned.
+- The Gemini provider and template analysis settings in the Bicep files have not been deployed.
 
 ## About
 

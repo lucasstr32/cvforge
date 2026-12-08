@@ -79,6 +79,7 @@ function render(options: Options = {}) {
       onDialog={() => {}}
       onConfirm={() => {}}
       onCancel={() => {}}
+      onRetry={() => {}}
     />,
   );
 }
@@ -108,7 +109,7 @@ describe("TemplateReviewView before the review", () => {
       review: { id: ID, status: "analyzing", note: null, tree: null },
     });
     expect(html).toContain("Analysing the template");
-    expect(html).toContain("usually under a minute");
+    expect(html).toContain("this can take several minutes");
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('type="radio"');
@@ -127,6 +128,46 @@ describe("TemplateReviewView before the review", () => {
     expect(html).not.toContain("TEMPLATE_NOT_UNDERSTOOD");
     expect(html).toContain('href="/templates"');
     expect(html).toContain("Upload another template");
+  });
+
+  it("offers to retry a failed analysis next to uploading another template", () => {
+    const html = render({
+      review: {
+        id: ID,
+        status: "failed",
+        note: "TEMPLATE_NOT_UNDERSTOOD",
+        tree: null,
+      },
+    });
+    expect(html).toContain("Retry analysis");
+    expect(html).not.toMatch(/<button[^>]*disabled/);
+  });
+
+  it("turns the retry button off while the request is pending", () => {
+    const html = render({
+      review: {
+        id: ID,
+        status: "failed",
+        note: "TEMPLATE_NOT_UNDERSTOOD",
+        tree: null,
+      },
+      busy: true,
+    });
+    expect(html).toMatch(/<button[^>]*disabled/);
+  });
+
+  it("shows the message for a failed retry", () => {
+    const html = render({
+      review: {
+        id: ID,
+        status: "failed",
+        note: "TEMPLATE_NOT_UNDERSTOOD",
+        tree: null,
+      },
+      error: "INVALID_STATE",
+    });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("already confirmed or cancelled");
   });
 
   it("shows a message when the template could not be loaded", () => {

@@ -39,6 +39,12 @@ param modelProvider string = 'azure'
 @description('Gemini model name, used when modelProvider is gemini.')
 param geminiModel string = ''
 
+@description('Optional second Gemini model that reviews the template analysis. Empty: no review.')
+param geminiReviewModel string = ''
+
+@description('Most model calls one template analysis may use, repairs and review included.')
+param templateAnalysisMaxCalls int = 10
+
 @description('Tokens per minute the worker may use. Keep it under the model limit.')
 param llmTpmBudget int = 8000
 
@@ -144,6 +150,8 @@ module apps 'modules/containerapps.bicep' = if (deployApps) {
     modelDeployment: modelDeployment
     modelProvider: modelProvider
     geminiModel: geminiModel
+    geminiReviewModel: geminiReviewModel
+    templateAnalysisMaxCalls: templateAnalysisMaxCalls
     llmTpmBudget: llmTpmBudget
     emailFrom: emailFrom
     smtpHost: smtpHost

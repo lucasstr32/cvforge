@@ -5,9 +5,9 @@ import { AnalysingNotice } from "./AnalysingNotice";
 describe("AnalysingNotice", () => {
   const html = renderToStaticMarkup(<AnalysingNotice />);
 
-  it("says what is happening and how long it usually takes", () => {
+  it("says what is happening and that it can take several minutes", () => {
     expect(html).toContain("Analysing the template…");
-    expect(html).toContain("usually under a minute");
+    expect(html).toContain("this can take several minutes");
   });
 
   it("is a polite, busy live region", () => {

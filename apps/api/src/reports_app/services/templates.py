@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import BinaryIO
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from reports_app.auth.models import CurrentUser
 from reports_app.domain.entities import Job, TemplateVersion
@@ -189,8 +189,9 @@ class TemplateService:
             return version
 
     def original(self, version_id: UUID) -> tuple[int | None, bytes]:
-        """The uploaded file of a version that has one: not a cancelled or failed version, whose
-        file is gone. Returns the version number (null until confirmed) and the bytes."""
+        """The uploaded file of a version that has one: not a cancelled version, whose file is
+        gone, and not a failed one, which is not offered for download. Returns the version number
+        (null until confirmed) and the bytes."""
         with self._new_uow() as uow:
             version = uow.template_versions.get(version_id)
         if version is None or version.status in ("cancelled", "failed"):
@@ -221,6 +222,39 @@ class TemplateService:
             uow.commit()
         self._delete_blob(version.blob_key)
         return version
+
+    def retry(self, version_id: UUID, actor: CurrentUser) -> TemplateVersion:
+        """Queues the analysis of a failed version again. A failed version keeps its file, so
+        there is nothing to upload. One transaction: the status change, the new job and the
+        audit event are saved together. The job key is new each time, so a second retry after
+        another failure is not taken for the first one."""
+        with self._new_uow() as uow:
+            version = uow.template_versions.get(version_id)
+            if version is None:
+                raise not_found()
+            if version.status != "failed":
+                raise invalid_state()
+            # One write that checks the status, so two retries (or a cancel) at the same time
+            # queue one job at most.
+            if not uow.template_versions.transition(
+                version_id, ("failed",), "analyzing", note=None
+            ):
+                raise invalid_state()
+            version.status = "analyzing"
+            version.note = None
+            uow.jobs.add_if_new(
+                Job(
+                    kind=ANALYZE_TEMPLATE,
+                    subject_id=version.id,
+                    idempotency_key=f"{ANALYZE_TEMPLATE}:{version.id}:retry:{uuid4()}",
+                    correlation_id=current_correlation_id(),
+                )
+            )
+            AuditService(uow.audit).record(
+                actor, AuditAction.TEMPLATE_RETRY, EntityType.TEMPLATE_VERSION, version.id
+            )
+            uow.commit()
+            return version
 
     def _delete_blob(self, key: str) -> None:
         try:
