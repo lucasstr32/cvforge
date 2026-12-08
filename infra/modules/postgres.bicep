@@ -1,10 +1,16 @@
 // PostgreSQL Flexible Server, Entra sign-in only. No password exists on this server.
 // The Entra admin is set once by hand (see the bootstrap): putting it in this template made every
 // later deployment fail, because the server refuses to create an admin that already exists.
+// Reachable through its private endpoint only. Public access exists just while adminIpAddress is
+// set, for the one-off bootstrap.
 
 param location string
 param serverName string
 param databaseName string
+param endpointSubnetId string
+param dnsZoneId string
+@description('Your public IP, only for the one-off bootstrap. Empty: the server has no public access.')
+param adminIpAddress string = ''
 
 resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   name: serverName
@@ -19,7 +25,7 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
       passwordAuth: 'Disabled'
       tenantId: subscription().tenantId
     }
-    network: { publicNetworkAccess: 'Enabled' }
+    network: { publicNetworkAccess: empty(adminIpAddress) ? 'Disabled' : 'Enabled' }
   }
 }
 
@@ -37,12 +43,27 @@ resource requireTls 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@20
   properties: { value: 'on', source: 'user-override' }
 }
 
-// Admits Azure datacenter traffic only (the apps). Entra is the access control, not this rule.
-resource allowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
+// Lets the developer's one IP in for the bootstrap. Only exists while adminIpAddress is set.
+resource adminBootstrap 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = if (!empty(adminIpAddress)) {
   parent: server
-  name: 'AllowAllAzureServicesAndResourcesWithinAzureIPs'
+  name: 'AdminBootstrap'
   dependsOn: [requireTls]
-  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
+  properties: { startIpAddress: adminIpAddress, endIpAddress: adminIpAddress }
+}
+
+// The apps reach the server through this endpoint. The server handles one change at a time, so it
+// waits for the configuration and the firewall rule.
+module privateEndpoint 'private-endpoint.bicep' = {
+  name: '${serverName}-pe'
+  dependsOn: [requireTls, adminBootstrap]
+  params: {
+    name: '${serverName}-pe'
+    location: location
+    subnetId: endpointSubnetId
+    targetId: server.id
+    groupId: 'postgresqlServer'
+    dnsZoneId: dnsZoneId
+  }
 }
 
 output host string = server.properties.fullyQualifiedDomainName

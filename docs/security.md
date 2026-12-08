@@ -29,6 +29,7 @@ CVs are personal data and uploaded files are hostile until proven otherwise.
 - Logs carry ids and error codes only, through an allow-list and a scrubbing filter. A test runs a synthetic CV through the pipeline and checks that nothing from it is logged.
 - Only the CV and the schema are sent to the model: no position, consultant or other candidate data.
 - Deleting a candidate or position removes its rows and files. Database backups keep deleted data until they expire.
+- In the Bicep templates, Postgres and Blob have public access off and are reached through private endpoints inside a virtual network (code only, not deployed yet). The only exception is an optional firewall rule for one admin IP, used for the one-off database bootstrap; redeploying without it turns public access off again.
 - The repository holds invented people only.
 
 ## Upload validation

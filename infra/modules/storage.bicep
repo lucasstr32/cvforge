@@ -1,8 +1,12 @@
 // Private blob storage. Shared-key access is off, so only Entra identities can read or write.
+// The blob endpoint is reachable only through the private endpoint. The containers are created
+// through the management plane, so they still deploy.
 
 param location string
 param storageName string
 param blobContributorPrincipalIds array
+param endpointSubnetId string
+param dnsZoneId string
 
 var blobDataContributor = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 
@@ -17,6 +21,20 @@ resource account 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     defaultToOAuthAuthentication: true
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
+    publicNetworkAccess: 'Disabled'
+    networkAcls: { defaultAction: 'Deny', bypass: 'None' }
+  }
+}
+
+module privateEndpoint 'private-endpoint.bicep' = {
+  name: '${storageName}-pe'
+  params: {
+    name: '${storageName}-pe'
+    location: location
+    subnetId: endpointSubnetId
+    targetId: account.id
+    groupId: 'blob'
+    dnsZoneId: dnsZoneId
   }
 }
 
