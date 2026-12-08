@@ -1,0 +1,123 @@
+name: Deploy
+
+# A manual run from main builds, migrates and releases that commit. A manual run with a sha
+# redeploys that earlier build (rollback): it skips the build and the migrations.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Earlier commit SHA to redeploy (leave empty to deploy this commit)"
+        required: false
+        type: string
+
+# Only workflows on main can sign in to Azure: the federated credential names that branch.
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  # Repository variables: your resource group, and the namePrefix used in infra/main.bicep.
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  NAME_PREFIX: ${{ vars.AZURE_NAME_PREFIX }}
+
+jobs:
+  deploy:
+    name: Build, migrate, release, smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pick the commit to deploy
+        id: pick
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          THIS_SHA: ${{ github.sha }}
+        run: |
+          sha="${INPUT_SHA:-$THIS_SHA}"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "The SHA must be 40 lowercase hex characters." >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [[ -n "$INPUT_SHA" ]]; then echo "rollback=true" >> "$GITHUB_OUTPUT"; else echo "rollback=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Sign in to Azure (OIDC, no stored secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Let the Container Apps CLI extension install without a prompt
+        run: az config set extension.use_dynamic_install=yes_without_prompt extension.dynamic_install_allow_preview=true
+
+      - name: Find the registry
+        id: registry
+        run: |
+          name="$(az acr list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "server=$name.azurecr.io" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push the images
+        if: steps.pick.outputs.rollback == 'false'
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          REGISTRY: ${{ steps.registry.outputs.name }}
+          SERVER: ${{ steps.registry.outputs.server }}
+        run: |
+          az acr login --name "$REGISTRY"
+          docker build -t "$SERVER/web:$SHA" --build-arg "GIT_SHA=$SHA" -f apps/web/Dockerfile .
+          docker build -t "$SERVER/api:$SHA" --build-arg "GIT_SHA=$SHA" apps/api
+          docker push "$SERVER/web:$SHA"
+          docker push "$SERVER/api:$SHA"
+
+      - name: Check that the images exist
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          REGISTRY: ${{ steps.registry.outputs.name }}
+        run: |
+          az acr repository show -n "$REGISTRY" --image "web:$SHA" --query name -o tsv
+          az acr repository show -n "$REGISTRY" --image "api:$SHA" --query name -o tsv
+
+      - name: Run the migrations
+        if: steps.pick.outputs.rollback == 'false'
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          SERVER: ${{ steps.registry.outputs.server }}
+        run: |
+          job="$NAME_PREFIX-migrate"
+          az containerapp job update -g "$RESOURCE_GROUP" -n "$job" --image "$SERVER/api:$SHA" --output none
+          execution="$(az containerapp job start -g "$RESOURCE_GROUP" -n "$job" --query name -o tsv)"
+          for _ in $(seq 1 60); do
+            status="$(az containerapp job execution show -g "$RESOURCE_GROUP" -n "$job" --job-execution-name "$execution" --query properties.status -o tsv)"
+            echo "Migrations: $status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed | Stopped | Degraded) echo "The migrations did not succeed." >&2; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "The migrations timed out." >&2
+          exit 1
+
+      # The worker runs the api image with its own command (set in Bicep), so it takes the same tag.
+      - name: Release the api, the worker, then the web app
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          SERVER: ${{ steps.registry.outputs.server }}
+        run: |
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME_PREFIX-api" --image "$SERVER/api:$SHA" --output none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME_PREFIX-worker" --image "$SERVER/api:$SHA" --output none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$NAME_PREFIX-web" --image "$SERVER/web:$SHA" --output none
+
+      - name: Smoke test
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: |
+          fqdn="$(az containerapp show -g "$RESOURCE_GROUP" -n "$NAME_PREFIX-web" --query properties.configuration.ingress.fqdn -o tsv)"
+          bash tests/smoke/smoke.sh "https://$fqdn" "$SHA"

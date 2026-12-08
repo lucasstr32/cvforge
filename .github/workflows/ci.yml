@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install API dependencies
+        run: uv sync --frozen
+        working-directory: apps/api
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Check .gitignore rules
+        run: bash scripts/check_ignores.sh
+
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+
+      - name: Test the smoke script
+        run: bash tests/smoke/test_smoke.sh
+
+  images:
+    name: Build the images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Build only: nothing is pushed and there is no Azure sign-in. Deploys are manual,
+      # so this is where a broken Dockerfile shows up.
+      - name: Build the web image
+        run: docker build --build-arg "GIT_SHA=${{ github.sha }}" -f apps/web/Dockerfile .
+
+      - name: Build the api image
+        run: docker build --build-arg "GIT_SHA=${{ github.sha }}" apps/api
+
+  gitleaks:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - run: bash scripts/check_env_tpl.sh
+
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
