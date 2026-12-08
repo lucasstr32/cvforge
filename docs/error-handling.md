@@ -79,7 +79,7 @@ The catalog is in `reports_app/errors.py`. Messages never contain document conte
 | `NOT_FOUND`               | "We couldn't find that file. Go back and try again."                                                                                   |
 | `INVALID_INPUT`           | "Check the form: a job title and a hiring company are needed, each up to 200 characters."                                              |
 | `TOO_MANY_FILES`          | "Upload at most 10 files at a time."                                                                                                   |
-| `REQUEST_TOO_LARGE`       | "This file is too large to upload."                                                                                                    |
+| `REQUEST_TOO_LARGE`       | "This upload is too large. Upload at most 10 PDFs of up to 2 MB each."                                                                 |
 | `STORAGE_UNAVAILABLE`     | "The file could not be saved. Please try again."                                                                                       |
 | `INTERNAL`                | "Something went wrong on our side. Please try again; reference: {correlation_id}."                                                     |
 | `INVALID_EMAIL`           | "Enter a valid email address."                                                                                                         |

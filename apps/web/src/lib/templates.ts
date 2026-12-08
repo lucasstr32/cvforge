@@ -170,7 +170,8 @@ const MESSAGES: Record<string, string> = {
   UNSUPPORTED_FILE: "Only Word files (.docx) can be uploaded as templates.",
   FILE_TOO_LARGE:
     "This file is larger than 5 MB. Please upload a smaller template.",
-  REQUEST_TOO_LARGE: "This file is too large to upload.",
+  REQUEST_TOO_LARGE:
+    "This file is larger than 5 MB. Please upload a smaller template.",
   STORAGE_UNAVAILABLE: "The file could not be saved. Please try again.",
   TEMPLATE_REJECTED:
     "This template contains content we don't accept (for example macros or external links). Save it as a plain .docx and upload again.",

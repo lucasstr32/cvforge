@@ -27,6 +27,12 @@ describe("checkFile", () => {
 });
 
 describe("uploadMessage", () => {
+  it("says the file is over 2 MB when the request is too large", () => {
+    expect(uploadMessage("REQUEST_TOO_LARGE")).toBe(
+      "This file is larger than 2 MB. Please upload a smaller PDF.",
+    );
+  });
+
   it("names the limit in the size message", () => {
     expect(uploadMessage("FILE_TOO_LARGE")).toContain("2 MB");
   });

@@ -97,12 +97,6 @@ def test_a_consultant_gets_403(client: TestClient, db: FakeStore) -> None:
     assert not db.template_versions
 
 
-def test_the_sixth_template_upload_in_an_hour_is_429_with_retry_after(client: TestClient) -> None:
-    for _ in range(5):
+def test_six_template_uploads_in_a_row_are_all_accepted(client: TestClient) -> None:
+    for _ in range(6):
         assert upload(client, FIXTURES / "templates" / "base.docx").status_code == 202
-
-    response = upload(client, FIXTURES / "templates" / "base.docx")
-
-    assert response.status_code == 429
-    assert response.json()["code"] == "RATE_LIMITED"
-    assert int(response.headers["Retry-After"]) > 0

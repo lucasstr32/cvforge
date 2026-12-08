@@ -137,6 +137,12 @@ describe("sourceText", () => {
 });
 
 describe("templateMessage", () => {
+  it("says the file is over 5 MB when the request is too large", () => {
+    expect(templateMessage("REQUEST_TOO_LARGE")).toBe(
+      "This file is larger than 5 MB. Please upload a smaller template.",
+    );
+  });
+
   it("gives the documented message for the template codes", () => {
     expect(templateMessage("TEMPLATE_NOT_UNDERSTOOD")).toBe(
       "We couldn't identify where the data goes in this template. Check it and upload again.",

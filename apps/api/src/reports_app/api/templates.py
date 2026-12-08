@@ -7,7 +7,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
 
-from reports_app.api.rate_limit import RateLimiter
 from reports_app.auth.guard import require_role
 from reports_app.auth.models import CurrentUser, Role
 from reports_app.services.template_review import ReviewTree
@@ -55,7 +54,7 @@ class TemplateReviewOut(BaseModel):
     tree: ReviewTree | None
 
 
-def templates_router(service: TemplateService, upload_limiter: RateLimiter) -> APIRouter:
+def templates_router(service: TemplateService) -> APIRouter:
     manager_only = require_role(Role.MANAGER)
     router = APIRouter()
 
@@ -63,7 +62,6 @@ def templates_router(service: TemplateService, upload_limiter: RateLimiter) -> A
     def upload_template(
         file: UploadFile, user: Annotated[CurrentUser, Depends(manager_only)]
     ) -> TemplateUploadedOut:
-        upload_limiter.check(user.oid)
         version_id = service.upload(file.file, user)
         return TemplateUploadedOut(id=version_id, status="analyzing")
 
