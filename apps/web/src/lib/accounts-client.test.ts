@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchAccounts, inviteAccount, setBlocked } from "./accounts-client";
+import {
+  deleteAccount,
+  fetchAccounts,
+  inviteAccount,
+  setBlocked,
+  setRole,
+} from "./accounts-client";
 
 const account = {
   id: "u-1",
@@ -73,6 +79,68 @@ describe("setBlocked", () => {
     expect(await setBlocked("u-1", true, f)).toEqual({
       ok: false,
       code: "OWN_ACCOUNT",
+    });
+  });
+});
+
+describe("setRole", () => {
+  it("posts the role as JSON", async () => {
+    const f = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    expect(await setRole("u-1", "Manager", f)).toEqual({ ok: true });
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("/api/accounts/u-1/role");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ role: "Manager" });
+  });
+
+  it("returns the code of a refusal", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ code: "LAST_MANAGER" }, { status: 409 }),
+      );
+    expect(await setRole("u-1", "Consultant", f)).toEqual({
+      ok: false,
+      code: "LAST_MANAGER",
+    });
+  });
+});
+
+describe("deleteAccount", () => {
+  it("sends a DELETE and returns the count of reassigned positions", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValue(Response.json({ positions_reassigned: 3 }));
+    expect(await deleteAccount("u-1", f)).toEqual({
+      ok: true,
+      positionsReassigned: 3,
+    });
+    expect(f.mock.calls[0][0]).toBe("/api/accounts/u-1");
+    expect(f.mock.calls[0][1].method).toBe("DELETE");
+  });
+
+  it("counts zero when the answer has no count", async () => {
+    const f = vi.fn().mockResolvedValue(new Response("nope", { status: 200 }));
+    expect(await deleteAccount("u-1", f)).toEqual({
+      ok: true,
+      positionsReassigned: 0,
+    });
+  });
+
+  it("returns the code of a refusal, or undefined for a network failure", async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ code: "OWN_ACCOUNT" }, { status: 409 }),
+      );
+    expect(await deleteAccount("u-1", f)).toEqual({
+      ok: false,
+      code: "OWN_ACCOUNT",
+    });
+    const down = vi.fn().mockRejectedValue(new Error("offline"));
+    expect(await deleteAccount("u-1", down)).toEqual({
+      ok: false,
+      code: undefined,
     });
   });
 });

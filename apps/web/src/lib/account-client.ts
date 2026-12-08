@@ -37,7 +37,9 @@ const MESSAGES: Record<string, string> = {
     "Choose a password of 8 to 128 characters. It must not be your email address, a common password or a simple pattern such as 12345678.",
   EMAIL_NOT_SENT: "The email could not be sent. Please try again later.",
   ACCOUNT_NOT_FOUND: "We couldn't find that account. Reload the page.",
-  OWN_ACCOUNT: "You can't block or unblock your own account.",
+  OWN_ACCOUNT: "You can't change or delete your own account.",
+  LAST_MANAGER:
+    "There must always be one active Manager. Make someone else a Manager first.",
   FORBIDDEN: "Your role doesn't allow this action.",
   RATE_LIMITED:
     "You're doing that too often. Please wait a few minutes and try again.",

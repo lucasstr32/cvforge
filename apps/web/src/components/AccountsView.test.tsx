@@ -72,17 +72,26 @@ describe("AccountsView", () => {
     expect(render()).toContain("—");
   });
 
-  it("offers Block on a usable account, Unblock on a blocked one, and nothing on your own", () => {
+  it("offers Block on a usable account and Unblock on a blocked one", () => {
     const html = render();
     expect(html.match(/>Block</g)).toHaveLength(2); // ana and cy
     expect(html.match(/>Unblock</g)).toHaveLength(1);
-    // your own row has no button: 3 other rows, 3 buttons
-    expect(html.match(/<button[^>]*>(Block|Unblock)</g)).toHaveLength(3);
   });
 
-  it("compares your own email without regard to case", () => {
-    const html = render({ ownEmail: "ME@Example.test" });
-    expect(html.match(/<button[^>]*>(Block|Unblock)</g)).toHaveLength(3);
+  it("has no action buttons on your own row, whatever the case of your email", () => {
+    // 3 other rows, 3 buttons each: block or unblock, change role, delete
+    for (const ownEmail of ["me@example.test", "ME@Example.test"])
+      expect(
+        render({ ownEmail }).match(/<button[^>]*>(?!Send)[^<]*</g),
+      ).toHaveLength(9);
+  });
+
+  it("offers Make Manager on a Consultant and Make Consultant on a Manager", () => {
+    const html = render({ ownEmail: "someone@example.test" });
+    expect(html.match(/>Make Manager</g)).toHaveLength(3);
+    expect(html.match(/>Make Consultant</g)).toHaveLength(1); // me
+    expect(html.match(/>Delete</g)).toHaveLength(4);
+    expect(html).toContain(">Actions<");
   });
 
   it("has an invite form with an email and a role choice", () => {
@@ -103,15 +112,48 @@ describe("AccountsView", () => {
   });
 
   it("asks for confirmation before blocking", () => {
-    const html = render({ asking: { id: "u-2", blocked: true } });
+    const html = render({ asking: { id: "u-2", action: "block" } });
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain("Block ana@example.test?");
     expect(html).toContain("Go back");
   });
 
   it("asks for confirmation before unblocking", () => {
-    const html = render({ asking: { id: "u-3", blocked: false } });
+    const html = render({ asking: { id: "u-3", action: "unblock" } });
     expect(html).toContain("Unblock bo@example.test?");
+  });
+
+  it("tells a Manager that the positions of a deleted account come to them", () => {
+    const html = render({ asking: { id: "u-2", action: "delete" } });
+    expect(html).toContain("Delete ana@example.test?");
+    expect(html).toContain(
+      "Their positions will be reassigned to you. This cannot be undone.",
+    );
+    expect(html).toContain("Yes, delete");
+    expect(html).toContain("Go back");
+  });
+
+  it("asks before changing a role", () => {
+    expect(render({ asking: { id: "u-2", action: "promote" } })).toContain(
+      "Make ana@example.test a Manager?",
+    );
+    const html = render({
+      asking: { id: "u-1", action: "demote" },
+      ownEmail: "x@example.test",
+    });
+    expect(html).toContain("Make me@example.test a Consultant?");
+    expect(html).toContain("Yes, change role");
+  });
+
+  it("shows the message of a failed action inside the dialog", () => {
+    const html = render({
+      asking: { id: "u-1", action: "demote" },
+      error: "LAST_MANAGER",
+    });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(
+      "There must always be one active Manager. Make someone else a Manager first.",
+    );
   });
 
   it("shows the code's message when the list cannot be loaded", () => {

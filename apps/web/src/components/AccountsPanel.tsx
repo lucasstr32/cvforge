@@ -4,19 +4,19 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   fetchAccounts,
   inviteAccount,
+  deleteAccount,
   setBlocked,
+  setRole,
   type Account,
 } from "../lib/accounts-client";
 import { KNOWN_ROLES } from "../lib/auth-callbacks";
-import { AccountsView } from "./AccountsView";
+import { AccountsView, type Asking } from "./AccountsView";
 
 /** Holds the Accounts state: the list, the open confirmation and the invitation result. */
 export function AccountsPanel({ ownEmail }: { ownEmail: string }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [problem, setProblem] = useState<string>();
-  const [asking, setAsking] = useState<{ id: string; blocked: boolean } | null>(
-    null,
-  );
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -58,14 +58,45 @@ export function AccountsPanel({ ownEmail }: { ownEmail: string }) {
     }
   }
 
+  async function run({ id, action }: Asking) {
+    if (action === "delete") {
+      const result = await deleteAccount(id);
+      if (!result.ok) return result;
+      const n = result.positionsReassigned;
+      return {
+        ok: true as const,
+        notice:
+          "Account deleted." +
+          (n > 0
+            ? ` ${n} ${n === 1 ? "position" : "positions"} reassigned to you.`
+            : ""),
+      };
+    }
+    if (action === "promote" || action === "demote") {
+      const result = await setRole(
+        id,
+        action === "promote" ? "Manager" : "Consultant",
+      );
+      return result.ok
+        ? { ok: true as const, notice: "Role changed." }
+        : result;
+    }
+    const result = await setBlocked(id, action === "block");
+    if (!result.ok) return result;
+    return {
+      ok: true as const,
+      notice: action === "block" ? "Account blocked." : "Account unblocked.",
+    };
+  }
+
   async function confirm() {
     if (asking === null) return;
     setBusy(true);
     setError(undefined);
-    const result = await setBlocked(asking.id, asking.blocked);
+    const result = await run(asking);
     if (result.ok) {
       setAsking(null);
-      setNotice(asking.blocked ? "Account blocked." : "Account unblocked.");
+      setNotice(result.notice);
       setReload((n) => n + 1);
     } else {
       setError(result.code ?? "UNKNOWN");

@@ -18,7 +18,8 @@ CVs are personal data and uploaded files are hostile until proven otherwise.
 - Email and password accounts with two roles, `Consultant` and `Manager`. No open sign-up: a one-time setup code creates the first Manager, who invites everyone else.
 - Passwords are hashed with scrypt and a random salt. Common passwords and simple patterns are refused. An unknown email takes the same time and gets the same answer as a wrong password.
 - Invitation and reset links carry their secret after the `#`, so it reaches no server log. Only its SHA-256 is stored, and a link works once.
-- The API signs short-lived tokens, and loads the account on every request: a block or password change takes effect immediately.
+- The API signs short-lived tokens, and loads the account on every request: a block, role change, deletion or password change takes effect immediately.
+- Managers block, delete and change the role of other accounts, never their own. The active Manager rows are locked before any of these changes, so two Managers acting on each other at once cannot leave the system without one. A deleted account's positions pass to the Manager who deleted it.
 - Hiding a button in the UI is cosmetic. The API decides.
 - Deletions, template changes and report downloads are written to an audit log that the application can append to but not change. Entries hold ids only.
 

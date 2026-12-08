@@ -240,7 +240,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="invited")
     password_hash: Mapped[str | None] = mapped_column(Text)
-    invited_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    # No foreign key: a deleted inviter leaves its id here (null means a setup link).
+    invited_by: Mapped[UUID | None] = mapped_column()
     credentials_changed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 

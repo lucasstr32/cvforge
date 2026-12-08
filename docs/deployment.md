@@ -32,4 +32,4 @@ The `modelProvider`, `geminiModel` and `llmTpmBudget` parameters are code only: 
 
 ## Releases and rollback
 
-The workflow signs in to Azure with OIDC (no stored credential), builds and pushes the images, runs the migrations, updates the apps and smoke-tests them. Rolling back means running it with an earlier commit SHA, which skips build and migrations. Migrations are additive, so the previous version keeps working.
+The workflow signs in to Azure with OIDC (no stored credential), builds and pushes the images, runs the migrations, updates the apps and smoke-tests them. Rolling back means running it with an earlier commit SHA, which skips build and migrations. Migrations are additive, so the previous version keeps working. The one exception, the migration that lets Managers delete accounts, drops a foreign key that the previous version does not rely on.

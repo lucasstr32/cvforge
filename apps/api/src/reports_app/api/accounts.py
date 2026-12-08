@@ -1,5 +1,6 @@
 """Account management for Managers: list every account, invite by email, block and
-unblock. Every route needs the Manager role; the rules are in services/accounts.py."""
+unblock, change a role and delete. Every route needs the Manager role; the rules are in
+services/accounts.py."""
 
 from datetime import datetime
 from typing import Annotated, Literal
@@ -31,6 +32,14 @@ class InvitationOut(BaseModel):
     id: UUID
 
 
+class RoleIn(BaseModel):
+    role: Literal["Consultant", "Manager"]
+
+
+class DeletedOut(BaseModel):
+    positions_reassigned: int
+
+
 def accounts_router(service: AccountService) -> APIRouter:
     manager = require_role(Role.MANAGER)
     # Per Manager: 30 invitations in an hour (each one sends an email).
@@ -60,5 +69,16 @@ def accounts_router(service: AccountService) -> APIRouter:
     def unblock(user_id: UUID, user: Annotated[CurrentUser, Depends(manager)]) -> Response:
         service.unblock(user, user_id)
         return Response(status_code=204)
+
+    @router.post("/{user_id}/role", status_code=204)
+    def change_role(
+        user_id: UUID, body: RoleIn, user: Annotated[CurrentUser, Depends(manager)]
+    ) -> Response:
+        service.change_role(user, user_id, body.role)
+        return Response(status_code=204)
+
+    @router.delete("/{user_id}")
+    def delete_account(user_id: UUID, user: Annotated[CurrentUser, Depends(manager)]) -> DeletedOut:
+        return DeletedOut(positions_reassigned=service.delete(user, user_id))
 
     return router

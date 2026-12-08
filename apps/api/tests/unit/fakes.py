@@ -192,12 +192,26 @@ class FakePositions(FakeRepository):
     def __init__(self, saved: dict[UUID, Any]) -> None:
         super().__init__(saved)
         self.deleted: list[UUID] = []  # applied, with the cascade, at commit
+        self.reassigned: list[tuple[str, str]] = []  # applied at commit
 
     def delete(self, id: UUID) -> bool:
         if id not in self._saved:
             return False
         self.deleted.append(id)
         return True
+
+    def reassign_creator(self, from_email: str, to_email: str) -> int:
+        count = sum(1 for p in self._saved.values() if p.created_by_email == from_email)
+        self.reassigned.append((from_email, to_email))
+        return count
+
+    def commit(self) -> None:
+        for from_email, to_email in self.reassigned:
+            for position in self._saved.values():
+                if position.created_by_email == from_email:
+                    position.created_by_email = to_email
+        self.reassigned.clear()
+        super().commit()
 
     def list(self) -> list[PositionSummary]:
         return [
@@ -215,6 +229,19 @@ class FakeJobs(FakeRepository):
 
 
 class FakeUsers(FakeRepository):
+    def __init__(self, saved: dict[UUID, Any]) -> None:
+        super().__init__(saved)
+        self.deleted: list[UUID] = []  # applied, with the links, at commit
+
+    def lock_active_managers(self) -> list[UUID]:
+        return [u.id for u in self._saved.values() if u.role == "Manager" and u.status == "active"]
+
+    def delete(self, id: UUID) -> bool:
+        if id not in self._saved:
+            return False
+        self.deleted.append(id)
+        return True
+
     def get_by_email(self, email: str) -> User | None:
         return next((u for u in self._saved.values() if u.email == email), None)
 
@@ -346,13 +373,20 @@ class FakeUnitOfWork:
         self._cascade_deletes()
 
     def _cascade_deletes(self) -> None:
-        """What the database does when a candidate or a position row is deleted."""
+        """What the database does when a candidate, a position or an account is deleted."""
         gone = set(self.candidates.deleted)
         self.candidates.deleted.clear()
         for position_id in self.positions.deleted:
             gone |= {c.id for c in self._store.candidates.values() if c.position_id == position_id}
             self._store.positions.pop(position_id, None)
         self.positions.deleted.clear()
+        for user_id in self.users.deleted:  # the links go with the account
+            self._store.users.pop(user_id, None)
+            for token_id in [
+                i for i, t in self._store.account_tokens.items() if t.user_id == user_id
+            ]:
+                del self._store.account_tokens[token_id]
+        self.users.deleted.clear()
         for id in gone:
             self._store.candidates.pop(id, None)
         for rows in (self._store.cv_documents, self._store.reports):
