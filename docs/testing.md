@@ -10,7 +10,7 @@
 | End to end  | Browser flows on the local stack, replayed model            | `scripts/run-local.sh e2e`             |
 | Live        | Real model calls on synthetic data                          | `npm run test:live`                    |
 
-Integration tests need a database whose name ends in `_test`; they refuse anything else. CI runs lint, types, unit tests, image builds and a secret scan.
+Integration tests need a database whose name ends in `_test`; they refuse anything else. CI runs them against a throwaway Postgres 16, after migrating up, down to base and up again; there a missing database fails the job instead of skipping the tests. CI also runs lint, types, unit tests, image builds and a secret scan.
 
 ## Record and replay
 

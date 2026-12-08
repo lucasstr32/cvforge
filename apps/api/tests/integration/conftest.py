@@ -2,8 +2,8 @@
 
 They read TEST_DATABASE_URL (runtime role) and TEST_DATABASE_MIGRATIONS_URL (schema owner),
 never DATABASE_URL, so a test can never reach the app database. The guard refuses any database
-whose name does not end in `_test`. If a variable is unset the tests are skipped; if it is set
-but the database cannot be reached, they fail.
+whose name does not end in `_test`. If a variable is unset the tests are skipped, except in CI,
+where they fail; if it is set but the database cannot be reached, they fail.
 """
 
 import os
@@ -34,6 +34,8 @@ def require_test_database(url: str, url_env: str) -> None:
 def _test_engine(url_env: str, password_env: str) -> Iterator[Engine]:
     url = os.environ.get(url_env)
     if not url:
+        if os.environ.get("CI"):
+            pytest.fail(f"{url_env} is not set: CI must not skip these tests", pytrace=False)
         pytest.skip(f"{url_env} is not set: start the compose database first")
     check_url(url, url_env=url_env, password_env=password_env)
     require_test_database(url, url_env)
