@@ -1,0 +1,784 @@
+{
+  "data": {
+    "blocks": [
+      {
+        "applies_to": null,
+        "id": "b0",
+        "role": "line",
+        "slots": [
+          {
+            "field": "candidate_name",
+            "placeholder": "[Candidate Name]",
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b1",
+        "role": "line",
+        "slots": [
+          {
+            "field": "job_title",
+            "placeholder": "[Job Title]",
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b2",
+        "role": "line",
+        "slots": [
+          {
+            "field": "client_name",
+            "placeholder": "[Client Name]",
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b3",
+        "role": "line",
+        "slots": [
+          {
+            "field": "report_date",
+            "placeholder": "XXXX-XX",
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b4",
+        "role": "line",
+        "slots": [
+          {
+            "field": "consultant_email",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b5",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b6",
+        "role": "line",
+        "slots": [
+          {
+            "field": "residence",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b7",
+        "role": "line",
+        "slots": [
+          {
+            "field": "birth_year",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b8",
+        "role": "line",
+        "slots": [
+          {
+            "field": "languages",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b9",
+        "role": "line",
+        "slots": [
+          {
+            "field": "family_status",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b10",
+        "role": "line",
+        "slots": [
+          {
+            "field": "education_level",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b11",
+        "role": "line",
+        "slots": [
+          {
+            "field": "availability",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b12",
+        "role": "line",
+        "slots": [
+          {
+            "field": "notice_period",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b13",
+        "role": "line",
+        "slots": [
+          {
+            "field": "driving_licence",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b14",
+        "role": "line",
+        "slots": [
+          {
+            "field": "nationality",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b15",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b16",
+        "role": "line",
+        "slots": [
+          {
+            "field": "education_item_date",
+            "placeholder": "XXXX",
+            "run": 0
+          },
+          {
+            "field": "education_item_text",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b17",
+        "role": "sample",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b18",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b19",
+        "role": "line",
+        "slots": [
+          {
+            "field": "certification_date",
+            "placeholder": "XXXX",
+            "run": 0
+          },
+          {
+            "field": "certification_text",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b20",
+        "role": "sample",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b21",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b22",
+        "role": "line",
+        "slots": [
+          {
+            "field": "board_role_date",
+            "placeholder": "XXXX",
+            "run": 0
+          },
+          {
+            "field": "board_role_text",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b23",
+        "role": "sample",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b24",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b25",
+        "role": "line",
+        "slots": [
+          {
+            "field": "publication_date",
+            "placeholder": "XXXX",
+            "run": 0
+          },
+          {
+            "field": "publication_text",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b26",
+        "role": "sample",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b27",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b28",
+        "role": "line",
+        "slots": [
+          {
+            "field": "current_employer",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b29",
+        "role": "line",
+        "slots": [
+          {
+            "field": "current_role",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b30",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b31",
+        "role": "line",
+        "slots": [
+          {
+            "field": "career_item_period",
+            "placeholder": "XXXX-XX - XXXX-XX",
+            "run": 0
+          },
+          {
+            "field": "career_item_company",
+            "placeholder": "[Company Name]",
+            "run": 1
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b32",
+        "role": "line",
+        "slots": [
+          {
+            "field": "career_item_company_description",
+            "placeholder": "Short description of company",
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": "career_items",
+        "id": "b33",
+        "role": "line",
+        "slots": [
+          {
+            "field": "position_period",
+            "placeholder": "XXXX-XX - XXXX-XX",
+            "run": 0
+          },
+          {
+            "field": "position_title",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": "career_items",
+        "id": "b34",
+        "role": "line",
+        "slots": [
+          {
+            "field": "career_item_period",
+            "placeholder": "XXXX-XX - XXXX-XX",
+            "run": 0
+          },
+          {
+            "field": "career_item_company_and_position",
+            "placeholder": null,
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b35",
+        "role": "sample",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b36",
+        "role": "static",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b37",
+        "role": "consultant_prompt",
+        "slots": []
+      },
+      {
+        "applies_to": null,
+        "id": "b38",
+        "role": "line",
+        "slots": [
+          {
+            "field": "candidate_name",
+            "placeholder": "[Candidate Name]",
+            "run": 0
+          }
+        ]
+      },
+      {
+        "applies_to": null,
+        "id": "b39",
+        "role": "static",
+        "slots": []
+      }
+    ],
+    "fields": [
+      {
+        "key": "candidate_name",
+        "label": "Candidate Name",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "job_title",
+        "label": "Job Title",
+        "scope": null,
+        "source": "position.job_title",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "client_name",
+        "label": "Client Name",
+        "scope": null,
+        "source": "position.hiring_company",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "report_date",
+        "label": "Date",
+        "scope": null,
+        "source": "system.report_date",
+        "type": "date_year_month",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "consultant_email",
+        "label": "Prepared by",
+        "scope": null,
+        "source": "position.consultant_email",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "residence",
+        "label": "Residence",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "birth_year",
+        "label": "Birth year",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "languages",
+        "label": "Languages",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "family_status",
+        "label": "Family status",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "education_level",
+        "label": "Education level",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "availability",
+        "label": "Availability",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "notice_period",
+        "label": "Notice period",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "driving_licence",
+        "label": "Driving licence",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "nationality",
+        "label": "Nationality",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "education_item_date",
+        "label": "Education item date",
+        "scope": "education_items",
+        "source": "cv",
+        "type": "date_year",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "education_item_text",
+        "label": "Education item text",
+        "scope": "education_items",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "certification_date",
+        "label": "Certification date",
+        "scope": "certifications",
+        "source": "cv",
+        "type": "date_year",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "certification_text",
+        "label": "Certification",
+        "scope": "certifications",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "board_role_date",
+        "label": "Board role date",
+        "scope": "board_roles",
+        "source": "cv",
+        "type": "date_year",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "board_role_text",
+        "label": "Board role",
+        "scope": "board_roles",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "publication_date",
+        "label": "Publication date",
+        "scope": "publications",
+        "source": "cv",
+        "type": "date_year",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "publication_text",
+        "label": "Publication",
+        "scope": "publications",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "current_employer",
+        "label": "Employer",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "current_role",
+        "label": "Role",
+        "scope": null,
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "career_item_period",
+        "label": "Career item period",
+        "scope": "career_items",
+        "source": "cv",
+        "type": "date_year_month",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "career_item_company",
+        "label": "Career item company",
+        "scope": "career_items",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "career_item_company_description",
+        "label": "Career item company description",
+        "scope": "career_items",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "position_period",
+        "label": "Position period",
+        "scope": "career_items",
+        "source": "cv",
+        "type": "date_year_month",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "position_title",
+        "label": "Position title",
+        "scope": "career_items",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      },
+      {
+        "key": "career_item_company_and_position",
+        "label": "Career item company and position",
+        "scope": "career_items",
+        "source": "cv",
+        "type": "text",
+        "when_missing": "remove_line"
+      }
+    ],
+    "groups": [
+      {
+        "first": "b16",
+        "heading": "b15",
+        "key": "education_items",
+        "label": "Education",
+        "last": "b17",
+        "parent": null,
+        "sort": "newest_first",
+        "sort_by": "education_item_date",
+        "variants": [
+          {
+            "first": "b16",
+            "last": "b16",
+            "rule": "default"
+          }
+        ],
+        "when_empty": "remove_section"
+      },
+      {
+        "first": "b19",
+        "heading": "b18",
+        "key": "certifications",
+        "label": "Certifications",
+        "last": "b20",
+        "parent": null,
+        "sort": "newest_first",
+        "sort_by": "certification_date",
+        "variants": [
+          {
+            "first": "b19",
+            "last": "b19",
+            "rule": "default"
+          }
+        ],
+        "when_empty": "remove_section"
+      },
+      {
+        "first": "b22",
+        "heading": "b21",
+        "key": "board_roles",
+        "label": "Board roles",
+        "last": "b23",
+        "parent": null,
+        "sort": "newest_first",
+        "sort_by": "board_role_date",
+        "variants": [
+          {
+            "first": "b22",
+            "last": "b22",
+            "rule": "default"
+          }
+        ],
+        "when_empty": "remove_section"
+      },
+      {
+        "first": "b25",
+        "heading": "b24",
+        "key": "publications",
+        "label": "Publications",
+        "last": "b26",
+        "parent": null,
+        "sort": "newest_first",
+        "sort_by": "publication_date",
+        "variants": [
+          {
+            "first": "b25",
+            "last": "b25",
+            "rule": "default"
+          }
+        ],
+        "when_empty": "remove_section"
+      },
+      {
+        "first": "b31",
+        "heading": "b30",
+        "key": "career_items",
+        "label": "Career",
+        "last": "b35",
+        "parent": null,
+        "sort": "newest_first",
+        "sort_by": "career_item_period",
+        "variants": [
+          {
+            "first": "b31",
+            "last": "b33",
+            "rule": "default"
+          },
+          {
+            "first": "b34",
+            "last": "b34",
+            "rule": "single_child"
+          }
+        ],
+        "when_empty": "keep_heading_blank_row"
+      }
+    ],
+    "map_version": 1,
+    "warnings": [
+      "b17 marked sample as repeated prototype; ensure renderer uses b16 as prototype for education_items.",
+      "b20 marked sample as repeated prototype; ensure renderer uses b19 as prototype for certifications.",
+      "b23 marked sample as repeated prototype; ensure renderer uses b22 as prototype for board_roles.",
+      "b26 marked sample as repeated prototype; ensure renderer uses b25 as prototype for publications.",
+      "b35 is a colon-style alternative layout for career items and is treated as sample rather than a variant."
+    ]
+  },
+  "request_id": "resp_05038e65f418ee5c016af874830aac8190acf9950a07e1eddb",
+  "usage": {
+    "input_tokens": 2384,
+    "output_tokens": 2587,
+    "total_tokens": 4971
+  }
+}

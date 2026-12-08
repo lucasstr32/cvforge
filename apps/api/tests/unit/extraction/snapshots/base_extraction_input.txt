@@ -1,0 +1,44 @@
+<field_guide>
+candidate_name: Candidate Name
+residence: Residence
+birth_year: Birth year
+languages: Languages
+family_status: Family status
+education_level: Education level
+availability: Availability
+notice_period: Notice period
+driving_licence: Driving licence
+current_employer: Employer
+current_role: Role
+education[]: Education
+education[].education_date: Education date
+education[].education_item: Education item
+certifications[]: Certifications
+certifications[].certification_date: Certification date
+certifications[].certification_item: Certification item
+board_roles[]: Board roles
+board_roles[].board_role_date: Board role date
+board_roles[].board_role_item: Board role
+publications[]: Publications
+publications[].publication_date: Publication date
+publications[].publication_item: Publication
+career[]: Career
+career[].career_company_date_range: Company date range
+career[].career_company_name: Company name
+career[].career_company_description: Company description
+career[].positions[]: Positions
+career[].positions[].career_position_date_range: Position date range
+career[].positions[].career_position_title: Position title
+</field_guide>
+<cv>
+<page n="1">
+Alex Sample
+Residence: Springfield
+</page>
+<page n="2" type="image">
+[image]
+</page>
+<page n="3">
+Page  three
+</page>
+</cv>

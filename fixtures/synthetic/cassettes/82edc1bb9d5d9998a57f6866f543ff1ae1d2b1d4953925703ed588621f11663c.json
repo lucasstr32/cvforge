@@ -1,0 +1,94 @@
+{
+  "data": {
+    "availability": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "birth_year": {
+      "end": null,
+      "ongoing": false,
+      "start": null,
+      "status": "not_in_cv"
+    },
+    "board_roles": [],
+    "candidate_count": 1,
+    "candidate_name": {
+      "status": "found",
+      "value": "Jordan Test"
+    },
+    "career": [
+      {
+        "career_company_date_range": {
+          "end": "2022",
+          "ongoing": false,
+          "start": "2018",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Ran inspection programmes."
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Wayne Components, Lakeside"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2022",
+              "ongoing": false,
+              "start": "2018",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Quality Engineer"
+            }
+          }
+        ]
+      }
+    ],
+    "certifications": [],
+    "current_employer": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "current_role": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "driving_licence": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "education": [],
+    "education_level": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "family_status": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "is_cv": true,
+    "languages": {
+      "status": "found",
+      "value": "English"
+    },
+    "notice_period": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "publications": [],
+    "residence": {
+      "status": "found",
+      "value": "Lakeside, Northland"
+    }
+  },
+  "request_id": "resp_0f7c0691ce2dc26b016af875b932508196bbeddd851a5dd08d",
+  "usage": {
+    "input_tokens": 1300,
+    "output_tokens": 310,
+    "total_tokens": 1610
+  }
+}

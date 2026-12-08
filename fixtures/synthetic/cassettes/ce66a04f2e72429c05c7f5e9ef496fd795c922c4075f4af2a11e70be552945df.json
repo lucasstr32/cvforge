@@ -1,0 +1,137 @@
+{
+  "data": {
+    "availability": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "birth_year": {
+      "end": null,
+      "ongoing": false,
+      "start": null,
+      "status": "not_in_cv"
+    },
+    "board_roles": [],
+    "candidate_count": 1,
+    "candidate_name": {
+      "status": "found",
+      "value": "Sam Placeholder"
+    },
+    "career": [
+      {
+        "career_company_date_range": {
+          "end": "2021",
+          "ongoing": false,
+          "start": "2016",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Built sales dashboards."
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Umbrella Retail, Rivertown"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2021",
+              "ongoing": false,
+              "start": "2016",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Data Analyst"
+            }
+          }
+        ]
+      },
+      {
+        "career_company_date_range": {
+          "end": "2023",
+          "ongoing": false,
+          "start": "2021",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Managed a team of three analysts."
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Hooli Services, Rivertown"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2023",
+              "ongoing": false,
+              "start": "2021",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Analytics Lead"
+            }
+          }
+        ]
+      }
+    ],
+    "certifications": [],
+    "current_employer": {
+      "status": "found",
+      "value": "Hooli Services"
+    },
+    "current_role": {
+      "status": "found",
+      "value": "Analytics Lead"
+    },
+    "driving_licence": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "education": [
+      {
+        "education_date": {
+          "end": "2015",
+          "ongoing": false,
+          "start": "2015",
+          "status": "found"
+        },
+        "education_item": {
+          "status": "found",
+          "value": "BSc Information Systems, Rivertown College"
+        }
+      }
+    ],
+    "education_level": {
+      "status": "found",
+      "value": "BSc Information Systems"
+    },
+    "family_status": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "is_cv": true,
+    "languages": {
+      "status": "found",
+      "value": "English, French"
+    },
+    "notice_period": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "publications": [],
+    "residence": {
+      "status": "found",
+      "value": "Rivertown, Northland"
+    }
+  },
+  "request_id": "resp_01928bad67766db4016af875a5ea308197a775cd44cb25d8de",
+  "usage": {
+    "input_tokens": 1313,
+    "output_tokens": 458,
+    "total_tokens": 1771
+  }
+}

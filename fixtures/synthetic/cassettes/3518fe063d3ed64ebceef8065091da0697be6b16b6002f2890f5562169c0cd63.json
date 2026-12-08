@@ -1,0 +1,186 @@
+{
+  "data": {
+    "availability": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "birth_year": {
+      "end": null,
+      "ongoing": false,
+      "start": "1984",
+      "status": "found"
+    },
+    "board_roles": [],
+    "candidate_count": 1,
+    "candidate_name": {
+      "status": "found",
+      "value": "Alex Sample"
+    },
+    "career": [
+      {
+        "career_company_date_range": {
+          "end": null,
+          "ongoing": true,
+          "start": "2009",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Logistics company; built reporting and data platforms for warehouse and routing operations."
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Globex Logistics, Springfield"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2012",
+              "ongoing": false,
+              "start": "2009",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Junior Developer"
+            }
+          },
+          {
+            "career_position_date_range": {
+              "end": "2017",
+              "ongoing": false,
+              "start": "2012",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Senior Developer"
+            }
+          },
+          {
+            "career_position_date_range": {
+              "end": null,
+              "ongoing": true,
+              "start": "2017",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Head of Data"
+            }
+          }
+        ]
+      },
+      {
+        "career_company_date_range": {
+          "end": "2009",
+          "ongoing": false,
+          "start": "2008",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Maintained billing integrations."
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Initech Systems, Capital City"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2009",
+              "ongoing": false,
+              "start": "2008",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Software Engineer"
+            }
+          }
+        ]
+      }
+    ],
+    "certifications": [
+      {
+        "certification_date": {
+          "end": null,
+          "ongoing": false,
+          "start": "2019",
+          "status": "found"
+        },
+        "certification_item": {
+          "status": "found",
+          "value": "Cloud Architect Associate, Example Cloud Institute"
+        }
+      }
+    ],
+    "current_employer": {
+      "status": "found",
+      "value": "Globex Logistics, Springfield"
+    },
+    "current_role": {
+      "status": "found",
+      "value": "Head of Data"
+    },
+    "driving_licence": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "education": [
+      {
+        "education_date": {
+          "end": null,
+          "ongoing": false,
+          "start": "2008",
+          "status": "found"
+        },
+        "education_item": {
+          "status": "found",
+          "value": "MSc Computer Science, University of Northland"
+        }
+      },
+      {
+        "education_date": {
+          "end": null,
+          "ongoing": false,
+          "start": "2006",
+          "status": "found"
+        },
+        "education_item": {
+          "status": "found",
+          "value": "BSc Mathematics, University of Northland"
+        }
+      }
+    ],
+    "education_level": {
+      "status": "found",
+      "value": "Master's degree"
+    },
+    "family_status": {
+      "status": "found",
+      "value": "Married, two children"
+    },
+    "is_cv": true,
+    "languages": {
+      "status": "found",
+      "value": "English (native), Spanish (fluent)"
+    },
+    "notice_period": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "publications": [],
+    "residence": {
+      "status": "found",
+      "value": "Springfield, Northland"
+    }
+  },
+  "request_id": "resp_09c5f46f7bfdef84016af875abb608819793ea42e9e33bf110",
+  "usage": {
+    "input_tokens": 3061,
+    "output_tokens": 634,
+    "total_tokens": 3695
+  }
+}
