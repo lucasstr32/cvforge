@@ -1,0 +1,7 @@
+.heading {
+  overflow-wrap: anywhere;
+}
+
+.heading time {
+  white-space: nowrap;
+}

@@ -1,0 +1,19 @@
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 36rem;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.notice p {
+  margin: 0;
+}
+
+.elapsed {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,324 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { CandidateRow } from "../lib/candidates";
+import { CandidateTable, type CandidateActions } from "./CandidateTable";
+
+const noActions: CandidateActions = {
+  busyId: null,
+  error: null,
+  onRegenerate: () => {},
+  onUploadCv: () => {},
+};
+
+const row = (overrides: Partial<CandidateRow>): CandidateRow => ({
+  id: "c1",
+  display_name: null,
+  file_name: "ana.pdf",
+  report_id: "r1",
+  report_status: "queued",
+  error_code: null,
+  is_outdated: false,
+  download_report_id: null,
+  ...overrides,
+});
+
+describe("CandidateTable", () => {
+  it("says there are no candidates yet", () => {
+    expect(
+      renderToStaticMarkup(
+        <CandidateTable positionId="p1" actions={noActions} candidates={[]} />,
+      ),
+    ).toContain("No candidates yet");
+  });
+
+  it("shows the file name until the name is extracted, then the name", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[
+          row({ id: "a" }),
+          row({ id: "b", display_name: "Bob Example", file_name: "b.pdf" }),
+        ]}
+      />,
+    );
+    expect(html).toContain("ana.pdf");
+    expect(html).toContain("Bob Example");
+    expect(html).not.toContain("b.pdf");
+  });
+
+  it("shows the status as text", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[
+          row({ id: "a", report_status: "ready" }),
+          row({ id: "b", report_status: "failed" }),
+        ]}
+      />,
+    );
+    expect(html).toContain("Ready");
+    expect(html).toContain("Failed");
+  });
+
+  it("has column headers for screen readers", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[row({})]}
+      />,
+    );
+    expect(html.match(/<th scope="col"/g)).toHaveLength(5);
+    expect(html).toMatch(/<th scope="col"[^>]*>Upload updated CV<\/th>/);
+  });
+
+  it("escapes a name that holds markup", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[row({ display_name: "<script>alert(1)</script>" })]}
+      />,
+    );
+    expect(html).not.toContain("alert(1)</script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("shows the catalog message under a failed report", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[
+          row({ id: "a", report_status: "failed", error_code: "AI_BUSY" }),
+        ]}
+      />,
+    );
+    expect(html).toContain("Failed");
+    expect(html).toContain("The AI service is busy");
+  });
+
+  it("shows an outdated report as Outdated", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[
+          row({ id: "a", report_status: "ready", is_outdated: true }),
+        ]}
+      />,
+    );
+    expect(html).toContain("Outdated");
+    expect(html).not.toContain("Ready");
+  });
+
+  it("links the download to the newest ready report that is not superseded", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[
+          row({ id: "a", report_id: "r-new", download_report_id: "r-old" }),
+          row({ id: "b", report_id: "r-queued", download_report_id: null }),
+          row({ id: "c", report_status: "failed", report_id: "r-failed" }),
+        ]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    // While a new report is made, the link still points at the previous one.
+    expect(html).toContain('href="/api/reports/r-old/file"');
+    expect(html).not.toContain("r-new");
+    expect(html).not.toContain("r-queued");
+    expect(html).not.toContain("r-failed");
+  });
+
+  it("offers Download all only when a report is ready", () => {
+    const none = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({})]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    const some = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "ready", download_report_id: "r1" })]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(none).not.toContain("Download all");
+    expect(some).toContain("Download all");
+    expect(some).toContain('href="/api/positions/p1/download"');
+  });
+
+  it("names whose report each Download link is for", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[
+          row({
+            display_name: "Bob Example",
+            report_status: "ready",
+            download_report_id: "r1",
+          }),
+        ]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).toContain('aria-label="Download report for Bob Example"');
+  });
+
+  it("shows the report link as an icon, not as text", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "ready", download_report_id: "r1" })]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    const link = html.slice(html.indexOf('href="/api/reports/r1/file"'));
+    expect(link.slice(0, link.indexOf("</a>"))).toContain("<svg");
+    expect(link.slice(0, link.indexOf("</a>"))).not.toContain(">Download<");
+  });
+
+  it("offers both actions once the latest report is final, and not while it is in progress", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[
+          row({ id: "a", display_name: "Ana Example", report_status: "ready" }),
+          row({
+            id: "b",
+            display_name: "Bob Example",
+            report_status: "failed",
+          }),
+          row({
+            id: "c",
+            display_name: "Cy Example",
+            report_status: "extracting",
+          }),
+        ]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).toContain('aria-label="Generate again for Ana Example"');
+    expect(html).toContain('aria-label="Upload updated CV for Ana Example"');
+    expect(html).toContain('aria-label="Generate again for Bob Example"');
+    expect(html).not.toContain('for Cy Example"');
+  });
+
+  it("disables the actions while one is running", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "ready" })]}
+        positionId="p1"
+        actions={{ ...noActions, busyId: "c1" }}
+      />,
+    );
+    expect(html.match(/disabled=""/g)).toHaveLength(2);
+  });
+
+  it("shows the message for a failed action under that candidate only", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[
+          row({ id: "a", report_status: "ready" }),
+          row({ id: "b", report_status: "ready" }),
+        ]}
+        positionId="p1"
+        actions={{
+          ...noActions,
+          error: { candidateId: "a", code: "INVALID_STATE" },
+        }}
+      />,
+    );
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).toContain("A report is being made for this candidate");
+  });
+
+  it("offers Delete only when the caller allows it, in any status", () => {
+    const candidates = [
+      row({ id: "a", display_name: "Ana Example", report_status: "queued" }),
+    ];
+    const without = renderToStaticMarkup(
+      <CandidateTable
+        candidates={candidates}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    const withDelete = renderToStaticMarkup(
+      <CandidateTable
+        candidates={candidates}
+        positionId="p1"
+        actions={{ ...noActions, onDelete: () => {} }}
+      />,
+    );
+
+    expect(without).not.toContain("Delete");
+    expect(withDelete).toContain('aria-label="Delete Ana Example"');
+    // An icon, not the word: the label names it.
+    const button = withDelete.slice(
+      withDelete.indexOf('aria-label="Delete Ana Example"'),
+    );
+    expect(button.slice(0, button.indexOf("</button>"))).toContain("<svg");
+    expect(button.slice(0, button.indexOf("</button>"))).not.toContain(
+      ">Delete<",
+    );
+  });
+
+  it("announces a status change, so polling is heard by screen readers", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[row({ id: "a", report_status: "ready" })]}
+      />,
+    );
+
+    expect(html).toMatch(/<span[^>]*role="status"[^>]*>Ready</);
+  });
+
+  it("keeps a long name on one line and gives the full name on hover", () => {
+    const name = "A very long candidate name ".repeat(5).trim();
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[row({ display_name: name })]}
+      />,
+    );
+    expect(html).toContain(`class="truncate" title="${name}"`);
+  });
+
+  it("explains each status in a tooltip", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[
+          row({ id: "a", report_status: "ready", download_report_id: "r1" }),
+          row({ id: "b", report_status: "extracting" }),
+          row({ id: "c", report_status: "failed", error_code: "NOT_A_CV" }),
+          row({ id: "d", report_status: "ready", is_outdated: true }),
+        ]}
+      />,
+    );
+    expect(html).toContain("usually 1–2 minutes");
+    expect(html).toContain("made with an earlier template version");
+    expect(html.match(/role="tooltip"/g)!.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("styles the Download all link as a button link", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        positionId="p1"
+        actions={noActions}
+        candidates={[row({ report_status: "ready", download_report_id: "r1" })]}
+      />,
+    );
+    expect(html).toMatch(/<a class="buttonLink[^"]*"[^>]*>Download all/);
+  });
+});

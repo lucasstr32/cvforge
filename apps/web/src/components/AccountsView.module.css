@@ -1,0 +1,52 @@
+.scroll {
+  overflow-x: auto;
+}
+
+/* Fixed layout: the email column takes the rest and long emails are cut with an ellipsis. */
+.table {
+  width: 100%;
+  min-width: 40rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.table th:nth-child(n + 2) {
+  width: 8rem;
+}
+
+.table th:last-child {
+  width: 7rem;
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border, currentColor);
+}
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.invite label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.error {
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--failed-bg);
+  color: var(--failed-fg);
+}

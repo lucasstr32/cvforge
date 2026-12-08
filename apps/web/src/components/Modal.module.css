@@ -1,0 +1,22 @@
+/* The global reset removes the dialog's automatic margin, which is what centers it. */
+.modal {
+  margin: auto;
+  width: calc(100% - 2rem);
+  max-width: 36rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  box-shadow: var(--shadow);
+}
+
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}

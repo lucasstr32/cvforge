@@ -1,0 +1,81 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: var(--shadow);
+}
+
+.left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+.product {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.user .name {
+  max-width: 14rem;
+}
+
+.links,
+.user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.links a {
+  font-weight: 600;
+}
+
+.links a:hover,
+.links a[aria-current="page"] {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.links a[aria-current="page"] {
+  text-decoration-thickness: 2px;
+}
+
+/* The focus colour of the page is blue, which would vanish on the blue bar. */
+.bar a:focus-visible,
+.bar button:focus-visible,
+.bar [tabindex="0"]:focus-visible {
+  outline: 2px solid var(--on-brand);
+  outline-offset: 2px;
+}
+
+.badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--on-brand);
+  color: var(--brand);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.user button {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.user button:hover {
+  background: var(--brand-hover);
+}

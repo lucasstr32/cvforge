@@ -1,0 +1,93 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 44rem;
+}
+
+.page h2,
+.page h3,
+.page h4,
+.page p {
+  margin: 0;
+}
+
+.sample,
+.effect {
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* One card per top-level section, and one for the fields outside any section. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.section h3 {
+  font-size: 1.15rem;
+}
+
+.section h4 {
+  font-size: 1rem;
+}
+
+/* A nested section sits indented inside its parent's card, with a lighter frame. */
+.nested {
+  margin-left: 1rem;
+}
+
+.nested > .section {
+  box-shadow: none;
+  background: var(--background);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.source,
+.hint {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.suggested {
+  margin-left: 0.4rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 0.8em;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.actions > button:first-child {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.actions > button:first-child:not(:disabled):hover {
+  background: var(--brand-hover);
+}

@@ -1,0 +1,31 @@
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ring {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* No motion: a still dot says "working" without spinning. */
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    border: 0;
+    background: currentColor;
+    animation: none;
+    transform: scale(0.6);
+  }
+}

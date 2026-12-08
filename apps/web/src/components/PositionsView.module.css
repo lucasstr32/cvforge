@@ -1,0 +1,106 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  /* The body is a flex column, where auto margins alone shrink the page to its
+     content. A full width keeps every card the same size, whatever the text. */
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+}
+
+/* The form is first in the markup, so on a narrow screen it stacks on top. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 48rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Every card has the same size, whatever the text: one row (company, position,
+   date) in a fixed height. Long text ends with an ellipsis and the full text
+   stays in the hover title. */
+.list a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 3.5rem;
+  padding: 0 1.5rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: inherit;
+  text-decoration: none;
+}
+
+.list a:hover {
+  background: var(--surface-hover);
+}
+
+/* Company and position share the row equally and shrink with an ellipsis (the
+   global .truncate class); the dashes and the date keep their size. */
+.company,
+.title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.company {
+  font-size: 1.125rem;
+}
+
+.title {
+  font-size: 1rem;
+}
+
+.list a > span[aria-hidden="true"] {
+  flex: none;
+  color: var(--muted);
+}
+
+.date {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.form button {
+  align-self: flex-start;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+}
