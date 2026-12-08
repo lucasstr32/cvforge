@@ -6,13 +6,13 @@ No retries and no budget here: ResilientGateway does those.
 from __future__ import annotations
 
 import base64
-import json
 import os
 from typing import TYPE_CHECKING, Any
 
 import openai
 
 from reports_core.llm.errors import LlmError, classify_http_error
+from reports_core.llm.json_output import parse_json_object
 from reports_core.llm.types import InputPart, LlmResult, ReasoningEffort, TextPart, Usage
 
 if TYPE_CHECKING:
@@ -112,7 +112,7 @@ class AzureLlmClient:
                 detail += f" reasoning_tokens={reasoning_tokens}"
             raise LlmError("INVALID_OUTPUT", detail=detail)
 
-        data = _parse_json_object(_output_text(response))
+        data = parse_json_object(_output_text(response))
         usage = response.usage
         return LlmResult(
             data=data,
@@ -146,16 +146,6 @@ def _output_text(response: Any) -> str:
             if part.type == "output_text":
                 texts.append(part.text)
     return "".join(texts)
-
-
-def _parse_json_object(text: str) -> dict[str, Any]:
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        raise LlmError("INVALID_OUTPUT") from None
-    if not isinstance(data, dict):
-        raise LlmError("INVALID_OUTPUT")
-    return data
 
 
 def _remaining_tokens(header: str | None) -> int | None:

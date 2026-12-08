@@ -47,6 +47,16 @@ def test_estimate_counts_every_image() -> None:
     assert estimate_tokens("", inputs, {}, 0) == 2 * 1100 + 1
 
 
+def test_a_counted_input_replaces_the_local_text_and_image_estimate() -> None:
+    inputs = [TextPart("a" * 3_000), ImagePart(b"\x89PNG")]
+    # The schema "{}" (1) and the output budget (500) are still added to the counted 2,000.
+    assert estimate_tokens("x" * 900, inputs, {}, 500, counted_input=2_000) == 2_000 + 1 + 500
+
+
+def test_a_counted_input_of_zero_is_still_used() -> None:
+    assert estimate_tokens("abc", [TextPart("abc")], {}, 10, counted_input=0) == 0 + 1 + 10
+
+
 # --- acquire --------------------------------------------------------------
 
 

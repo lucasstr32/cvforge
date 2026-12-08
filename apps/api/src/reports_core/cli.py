@@ -22,6 +22,7 @@ from reports_core.extraction.pdf_reader import read_pdf
 from reports_core.llm.config import LlmSettings
 from reports_core.llm.errors import LlmError
 from reports_core.llm.gateway import make_gateway
+from reports_core.llm.limits import CallLimits
 from reports_core.llm.types import LlmGateway, LlmResult
 from reports_core.rendering.renderer import render
 from reports_core.rendering.values import RenderValues
@@ -89,13 +90,14 @@ def _generate(args: argparse.Namespace, settings: LlmSettings) -> None:
     print(f"read ok pages={len(cv.pages)} images={images} truncated={cv.truncated}")
 
     gateway = _CountingGateway(make_gateway(settings))
+    limits = CallLimits.from_settings(settings)
     # Steps 1 to 4: outline -> classify -> validate -> schema derivation.
-    analysis = analyze_template(template, gateway)
+    analysis = analyze_template(template, gateway, limits)
     print(f"analyse ok warnings={len(analysis.warnings)} tokens={gateway.tokens}")
 
     before = gateway.tokens
     # Step 5: extraction of the CV, with the schema from step 4.
-    extraction = extract(cv, analysis.extraction_schema, gateway)
+    extraction = extract(cv, analysis.extraction_schema, gateway, limits)
     codes = ",".join(extraction.warnings) or "none"
     print(f"extract ok warnings={codes} tokens={gateway.tokens - before}")
 

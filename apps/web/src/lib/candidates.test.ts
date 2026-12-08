@@ -68,6 +68,12 @@ describe("failureMessage", () => {
     expect(failureMessage("AI_BUSY")).toContain("The AI service is busy");
   });
 
+  it("tells the user to generate again tomorrow when the daily limit is reached", () => {
+    expect(failureMessage("AI_DAILY_LIMIT")).toBe(
+      "The daily AI limit has been reached. Your report wasn't generated — try 'Generate again' tomorrow.",
+    );
+  });
+
   it.each([null, "SOMETHING_NEW", "INTERNAL"])(
     "gives a generic message for %j",
     (code) => {

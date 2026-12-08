@@ -20,7 +20,7 @@ from reports_core.llm.strict_schema import check_strict, to_strict
 from reports_core.llm.token_budget import estimate_tokens
 from reports_core.llm.types import InputPart, LlmGateway, LlmResult, ReasoningEffort, TextPart
 from reports_core.template.analyzer import (
-    MAX_OUTPUT_TOKENS,
+    DEFAULT_MAX_OUTPUT_TOKENS,
     TemplateAnalysisFailed,
     analyze_template,
 )
@@ -76,7 +76,7 @@ def test_reference_template_analyses_to_the_expected_structure(path: Path) -> No
     outline = build_outline(open_safe(docx))
     part = TextPart(f"<template_outline>\n{to_prompt_text(outline)}\n</template_outline>")
     schema = to_strict(TemplateMap.model_json_schema())
-    estimate = estimate_tokens(INSTRUCTIONS, [part], schema, MAX_OUTPUT_TOKENS)
+    estimate = estimate_tokens(INSTRUCTIONS, [part], schema, DEFAULT_MAX_OUTPUT_TOKENS)
     print(f"\nestimated tokens for one call: {estimate}")
 
     try:

@@ -180,6 +180,8 @@ const MESSAGES: Record<string, string> = {
     "This template is too long for us to read in one go. Try a shorter version.",
   AI_BUSY:
     "The AI service is busy right now. Please upload the template again in a few minutes.",
+  AI_DAILY_LIMIT:
+    "The daily AI limit has been reached. Please upload the template again tomorrow.",
   AI_UNAVAILABLE:
     "The AI service is unavailable. Please try again later; if it persists, contact support.",
   AI_REJECTED_CONTENT:

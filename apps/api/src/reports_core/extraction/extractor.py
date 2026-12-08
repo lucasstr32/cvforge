@@ -9,12 +9,14 @@ from reports_core.extraction.pdf_reader import PdfContent
 from reports_core.extraction.prompts import INSTRUCTIONS, build_inputs, error_part
 from reports_core.extraction.wire import field_guide, wire_schema
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import DEFAULT_LIMITS, CallLimits
 from reports_core.llm.token_budget import estimate_tokens
 from reports_core.llm.types import InputPart, LlmGateway
 
-MAX_OUTPUT_TOKENS = 3_000  # to be tuned on the recordings; reasoning is off, so all of it is answer
-TOKEN_LIMIT = 7_600  # estimate for the first call; the retry adds a capped error part
-RETRY_TOKEN_LIMIT = 8_000  # the gateway budget
+# To be tuned on the recordings; reasoning is off, so all of it is answer.
+DEFAULT_MAX_OUTPUT_TOKENS = 3_000
+# The first call stays this far under the request limit, so the retry's capped error part fits.
+RETRY_MARGIN = 400
 _MIN_TEXT_BYTES = 600  # a lone page cut below this is not worth sending
 _SCHEMA_NAME = "cv_extraction"
 TRUNCATED = "TRUNCATED"
@@ -26,7 +28,12 @@ class Extraction:
     warnings: list[str]  # TRUNCATED when part of the CV was left out
 
 
-def extract(pdf: PdfContent, stored_schema: dict[str, Any], gateway: LlmGateway) -> Extraction:
+def extract(
+    pdf: PdfContent,
+    stored_schema: dict[str, Any],
+    gateway: LlmGateway,
+    limits: CallLimits = DEFAULT_LIMITS,
+) -> Extraction:
     """Pipeline step 5 of 6, extraction (model call), run once per CV.
 
     Input: the CV's pages from `read_pdf` (text, or a PNG for a page without text) and the
@@ -38,7 +45,9 @@ def extract(pdf: PdfContent, stored_schema: dict[str, Any], gateway: LlmGateway)
         raise ExtractionError("PDF_UNREADABLE")
     wire = wire_schema(stored_schema)
     warnings = [TRUNCATED] if pdf.truncated else []
-    inputs = _fit(field_guide(stored_schema), pdf.pages, wire, warnings)
+    max_output = limits.max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS
+    token_limit = limits.request_tokens - RETRY_MARGIN
+    inputs = _fit(field_guide(stored_schema), pdf.pages, wire, warnings, token_limit, max_output)
 
     errors: list[str] = []
     for attempt in range(2):
@@ -48,7 +57,7 @@ def extract(pdf: PdfContent, stored_schema: dict[str, Any], gateway: LlmGateway)
             inputs=sent,
             schema=wire,
             schema_name=_SCHEMA_NAME,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
+            max_output_tokens=max_output,
             reasoning_effort="none",  # extraction needs no thinking, and thinking eats the budget
         )
         # Rejected before validating: for a non-CV the other fields are noise, not worth a retry.
@@ -67,13 +76,18 @@ def extract(pdf: PdfContent, stored_schema: dict[str, Any], gateway: LlmGateway)
 
 
 def _fit(
-    guide: str, pages: list[str | bytes], wire: dict[str, Any], warnings: list[str]
+    guide: str,
+    pages: list[str | bytes],
+    wire: dict[str, Any],
+    warnings: list[str],
+    token_limit: int,
+    max_output: int,
 ) -> list[InputPart]:
-    """Inputs under TOKEN_LIMIT. Pages go from the end; a lone page loses the end of its text."""
+    """Inputs under `token_limit`. Pages go from the end; a lone page loses the end of its text."""
     pages = list(pages)
     while True:
         inputs = build_inputs(guide, pages)
-        over = estimate_tokens(INSTRUCTIONS, inputs, wire, MAX_OUTPUT_TOKENS) - TOKEN_LIMIT
+        over = estimate_tokens(INSTRUCTIONS, inputs, wire, max_output) - token_limit
         if over <= 0:
             return inputs
         if TRUNCATED not in warnings:

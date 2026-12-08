@@ -24,9 +24,11 @@ Each app and the migrations job has its own managed identity, with Key Vault acc
 1. Create a resource group and deploy `infra/main.bicep` with `deployApps=false` (`what-if` first).
 2. Store the secrets in Key Vault: `auth-secret`, `api-token-secret`, `setup-code`, `smtp-password`, `model-api-key`.
 3. Set yourself as the database's Entra admin and run `infra/postgres/bootstrap.sql` once.
-4. Deploy again with `deployApps=true`, passing the model and email settings as parameters.
+4. Deploy again with `deployApps=true`, passing the model and email settings as parameters. The model parameters are `modelProvider` (`azure` by default, or `gemini`), `geminiModel` and `llmTpmBudget`. The vault secret is still named `model-api-key`; the worker receives it as `GEMINI_API_KEY` or `AZURE_OPENAI_API_KEY` depending on the provider.
 5. In GitHub, set the repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` and `AZURE_NAME_PREFIX`, then run the Deploy workflow.
 6. Open `/setup` with the setup code to create the first Manager.
+
+The `modelProvider`, `geminiModel` and `llmTpmBudget` parameters are code only: the Bicep was not compiled and the Gemini setup was not deployed.
 
 ## Releases and rollback
 

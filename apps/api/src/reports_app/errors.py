@@ -20,6 +20,7 @@ class ErrorCode(StrEnum):
     MULTIPLE_CANDIDATES = "MULTIPLE_CANDIDATES"
     # The model
     AI_BUSY = "AI_BUSY"
+    AI_DAILY_LIMIT = "AI_DAILY_LIMIT"
     AI_UNAVAILABLE = "AI_UNAVAILABLE"
     AI_REJECTED_CONTENT = "AI_REJECTED_CONTENT"
     EXTRACTION_INVALID = "EXTRACTION_INVALID"
@@ -71,6 +72,7 @@ MESSAGES: dict[ErrorCode, str] = {
         "The AI service is busy right now. Your report wasn't generated — "
         "try 'Generate again' in a few minutes."
     ),
+    ErrorCode.AI_DAILY_LIMIT: "The daily AI limit has been reached. Try again tomorrow.",
     ErrorCode.AI_UNAVAILABLE: (
         "The AI service is unavailable. Please try again later; if it persists, contact support."
     ),

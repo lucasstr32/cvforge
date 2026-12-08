@@ -7,6 +7,7 @@ import pytest
 
 from reports_core.llm.config import LlmSettings
 from reports_core.llm.gateway import ResilientGateway, make_gateway
+from reports_core.llm.gemini_client import GeminiLlmClient
 from reports_core.llm.replay import CassetteMissingError, RecordingLlmClient, ReplayLlmClient
 from reports_core.llm.types import TextPart
 
@@ -92,3 +93,36 @@ def test_record_without_a_key_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_pa
     )
     with pytest.raises(ValueError, match="API key"):
         make_gateway(settings)
+
+
+def test_gemini_live_without_a_model_is_refused() -> None:
+    with pytest.raises(ValueError, match="GEMINI_MODEL"):
+        make_gateway(LlmSettings(mode="live", provider="gemini"))
+
+
+def test_gemini_live_builds_a_gemini_client_with_a_token_counter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-tests")
+    settings = LlmSettings(
+        mode="live", provider="gemini", gemini_model="gemini-test", reasoning_effort="minimal"
+    )
+
+    gateway = make_gateway(settings)
+
+    assert isinstance(gateway, ResilientGateway)
+    assert isinstance(gateway._inner, GeminiLlmClient)  # pyright: ignore[reportPrivateUsage]
+    assert gateway._count_input is not None  # pyright: ignore[reportPrivateUsage]
+    assert gateway._inner._reasoning_effort == "minimal"  # type: ignore[attr-defined]
+
+
+def test_the_azure_gateway_has_no_token_counter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fake-key-for-tests")
+    gateway = make_gateway(live_settings())
+    assert isinstance(gateway, ResilientGateway)
+    assert gateway._count_input is None  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_azure_refusal_names_the_endpoint_and_the_deployment() -> None:
+    with pytest.raises(ValueError, match="AZURE_OPENAI_DEPLOYMENT"):
+        make_gateway(live_settings(deployment=None))

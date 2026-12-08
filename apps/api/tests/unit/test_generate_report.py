@@ -18,6 +18,7 @@ from reports_app.domain.entities import (
 from reports_app.jobs.handlers import Fatal, Retryable, WorkerContext
 from reports_app.jobs.handlers.generate_report import GenerateReportHandler
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import CallLimits
 from reports_core.llm.replay import ReplayLlmClient
 from reports_core.llm.types import LlmResult
 from reports_core.template.analyzer import analyze_template
@@ -69,12 +70,15 @@ class Case:
         self.blobs.blobs[self.cv.blob_key] = (FIXTURES / "cvs" / f"{cv_name}.pdf").read_bytes()
         self.job = Job(kind="generate_report", subject_id=self.report.id, idempotency_key="k")
 
-    def handler(self, gateway: Any = None) -> GenerateReportHandler:
+    def handler(
+        self, gateway: Any = None, limits: CallLimits | None = None
+    ) -> GenerateReportHandler:
         return GenerateReportHandler(
             self.store.new_uow,
             self.blobs,
             gateway or ReplayLlmClient(FIXTURES / "cassettes"),
             today=lambda: date(2026, 11, 15),
+            **({"limits": limits} if limits else {}),
         )
 
 
@@ -269,3 +273,35 @@ def test_a_candidate_deleted_before_the_start_ends_quietly() -> None:
     case.handler().handle(case.job, CTX)  # no LookupError
 
     assert case.report.status == "queued"  # nothing moved
+
+
+def test_a_daily_limit_is_fatal_and_never_retried() -> None:
+    class DailyLimitGateway:
+        def structured(self, **kwargs: Any) -> LlmResult:
+            raise LlmError("AI_DAILY_LIMIT")
+
+    case = Case("multi-position")
+
+    with pytest.raises(Fatal) as error:
+        case.handler(DailyLimitGateway()).handle(case.job, CTX)
+
+    assert not isinstance(error.value, Retryable)
+    assert error.value.code == "AI_DAILY_LIMIT"
+
+
+def test_the_handler_passes_its_limits_to_the_extraction() -> None:
+    class RecordingGateway:
+        def __init__(self) -> None:
+            self.max_output: list[int] = []
+
+        def structured(self, **kwargs: Any) -> LlmResult:
+            self.max_output.append(kwargs["max_output_tokens"])
+            raise LlmError("AI_BUSY", status=429)
+
+    gateway = RecordingGateway()
+    case = Case("multi-position")
+
+    with pytest.raises(Retryable):
+        case.handler(gateway, CallLimits(100_000, max_output_tokens=7_777)).handle(case.job, CTX)
+
+    assert gateway.max_output == [7_777]

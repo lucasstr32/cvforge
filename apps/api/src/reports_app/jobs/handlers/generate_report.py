@@ -30,6 +30,7 @@ from reports_core.extraction.errors import ExtractionError
 from reports_core.extraction.extractor import extract
 from reports_core.extraction.pdf_reader import read_pdf
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import DEFAULT_LIMITS, CallLimits
 from reports_core.llm.types import LlmGateway
 from reports_core.rendering.errors import RenderError
 from reports_core.rendering.renderer import render
@@ -40,7 +41,7 @@ logger = logging.getLogger(__name__)
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _FINAL = ("ready", "failed")
 # Model errors that are not worth another try. The rest (a bug of ours) become INTERNAL.
-_MODEL_FATAL = ("AI_UNAVAILABLE", "AI_REJECTED_CONTENT")
+_MODEL_FATAL = ("AI_UNAVAILABLE", "AI_REJECTED_CONTENT", "AI_DAILY_LIMIT")
 
 
 @dataclass(frozen=True)
@@ -62,11 +63,13 @@ class GenerateReportHandler:
         store: BlobStore,
         gateway: LlmGateway,
         today: Callable[[], date] = date.today,
+        limits: CallLimits = DEFAULT_LIMITS,
     ) -> None:
         self._new_uow = new_uow
         self._store = store
         self._gateway = gateway
         self._today = today
+        self._limits = limits
 
     def handle(self, job: Job, ctx: WorkerContext) -> None:
         report_id = job.subject_id
@@ -127,7 +130,7 @@ class GenerateReportHandler:
 
         template = work.template
         assert template.extraction_schema is not None and template.template_map is not None
-        extraction = extract(pdf, template.extraction_schema, self._gateway).data
+        extraction = extract(pdf, template.extraction_schema, self._gateway, self._limits).data
         with self._new_uow() as uow:
             report = uow.reports.get(report_id)
             if report is None:

@@ -10,6 +10,7 @@ from reports_app.domain.entities import Job, TemplateVersion
 from reports_app.jobs.handlers import Fatal, Retryable, WorkerContext
 from reports_app.jobs.handlers.analyze_template import AnalyzeTemplateHandler
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import CallLimits
 from reports_core.llm.replay import ReplayLlmClient
 from reports_core.llm.types import LlmResult
 
@@ -25,7 +26,9 @@ class BusyGateway:
 class Case:
     """One uploaded template waiting for analysis."""
 
-    def __init__(self, template: str = "base.docx", gateway: Any = None) -> None:
+    def __init__(
+        self, template: str = "base.docx", gateway: Any = None, limits: CallLimits | None = None
+    ) -> None:
         self.store = FakeStore()
         self.blobs = InMemoryBlobStore()
         self.version = TemplateVersion(uploaded_by="oid-m", blob_key="templates/t.docx", sha256="s")
@@ -37,7 +40,10 @@ class Case:
             idempotency_key=f"analyze_template:{self.version.id}",
         )
         self.handler = AnalyzeTemplateHandler(
-            self.store.new_uow, self.blobs, gateway or ReplayLlmClient(FIXTURES / "cassettes")
+            self.store.new_uow,
+            self.blobs,
+            gateway or ReplayLlmClient(FIXTURES / "cassettes"),
+            **({"limits": limits} if limits else {}),
         )
 
     def saved(self) -> TemplateVersion:
@@ -94,3 +100,35 @@ def test_a_version_that_is_not_analyzing_is_left_alone() -> None:
     case.handler.handle(case.job, CTX)
 
     assert case.saved().status == "cancelled"
+
+
+def test_a_daily_limit_is_fatal_and_never_retried() -> None:
+    class DailyLimitGateway:
+        def structured(self, **kwargs: Any) -> LlmResult:
+            raise LlmError("AI_DAILY_LIMIT")
+
+    case = Case(gateway=DailyLimitGateway())
+
+    with pytest.raises(Fatal) as error:
+        case.handler.handle(case.job, CTX)
+
+    assert not isinstance(error.value, Retryable)
+    assert error.value.code == "AI_DAILY_LIMIT"
+
+
+def test_the_handler_passes_its_limits_to_the_analysis() -> None:
+    class RecordingGateway:
+        def __init__(self) -> None:
+            self.max_output: list[int] = []
+
+        def structured(self, **kwargs: Any) -> LlmResult:
+            self.max_output.append(kwargs["max_output_tokens"])
+            raise LlmError("AI_BUSY", status=429)
+
+    gateway = RecordingGateway()
+    case = Case(gateway=gateway, limits=CallLimits(100_000, max_output_tokens=7_777))
+
+    with pytest.raises(Retryable):
+        case.handler.handle(case.job, CTX)
+
+    assert gateway.max_output == [7_777]

@@ -16,6 +16,7 @@ from reports_app.jobs.handlers import Fatal, Retryable, WorkerContext
 from reports_app.storage.blob_store import BlobStore
 from reports_core.docx_safety import UnsafeDocxError
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import DEFAULT_LIMITS, CallLimits
 from reports_core.llm.types import LlmGateway
 from reports_core.template.analyzer import (
     TemplateAnalysisFailed,
@@ -24,18 +25,23 @@ from reports_core.template.analyzer import (
 )
 
 # Model errors that are not worth another try. The rest (a bug of ours) become INTERNAL.
-_MODEL_FATAL = ("AI_UNAVAILABLE", "AI_REJECTED_CONTENT")
+_MODEL_FATAL = ("AI_UNAVAILABLE", "AI_REJECTED_CONTENT", "AI_DAILY_LIMIT")
 
 
 class AnalyzeTemplateHandler:
     kind = "analyze_template"
 
     def __init__(
-        self, new_uow: Callable[[], UnitOfWork], store: BlobStore, gateway: LlmGateway
+        self,
+        new_uow: Callable[[], UnitOfWork],
+        store: BlobStore,
+        gateway: LlmGateway,
+        limits: CallLimits = DEFAULT_LIMITS,
     ) -> None:
         self._new_uow = new_uow
         self._store = store
         self._gateway = gateway
+        self._limits = limits
 
     def handle(self, job: Job, ctx: WorkerContext) -> None:
         blob_key = self._blob_key_if_analyzing(job.subject_id)
@@ -44,7 +50,7 @@ class AnalyzeTemplateHandler:
         with self._store.open(blob_key) as stream:
             docx = stream.read()
         try:
-            result = analyze_template(docx, self._gateway)
+            result = analyze_template(docx, self._gateway, self._limits)
         except LlmError as error:
             if error.code == "AI_BUSY":
                 raise Retryable("AI_BUSY") from None

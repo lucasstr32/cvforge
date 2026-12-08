@@ -32,6 +32,16 @@ param modelEndpoint string = ''
 @description('Azure OpenAI deployment name the worker calls.')
 param modelDeployment string = ''
 
+@description('Model provider the worker uses. The model-api-key vault secret holds that provider key.')
+@allowed(['azure', 'gemini'])
+param modelProvider string = 'azure'
+
+@description('Gemini model name, used when modelProvider is gemini.')
+param geminiModel string = ''
+
+@description('Tokens per minute the worker may use. Keep it under the model limit.')
+param llmTpmBudget int = 8000
+
 @description('Sender address of the invitation and reset emails. Pass it like the images.')
 param emailFrom string = ''
 
@@ -132,6 +142,9 @@ module apps 'modules/containerapps.bicep' = if (deployApps) {
     apiImage: apiImage
     modelEndpoint: modelEndpoint
     modelDeployment: modelDeployment
+    modelProvider: modelProvider
+    geminiModel: geminiModel
+    llmTpmBudget: llmTpmBudget
     emailFrom: emailFrom
     smtpHost: smtpHost
     smtpPort: smtpPort

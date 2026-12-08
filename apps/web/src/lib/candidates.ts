@@ -67,6 +67,8 @@ const FAILURE_MESSAGES: Record<string, string> = {
     "This file seems to contain more than one CV. Please upload one CV per file.",
   AI_BUSY:
     "The AI service is busy right now. Your report wasn't generated — try 'Generate again' in a few minutes.",
+  AI_DAILY_LIMIT:
+    "The daily AI limit has been reached. Your report wasn't generated — try 'Generate again' tomorrow.",
   AI_UNAVAILABLE:
     "The AI service is unavailable. Please try again later; if it persists, contact support.",
   AI_REJECTED_CONTENT:

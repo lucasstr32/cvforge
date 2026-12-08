@@ -6,17 +6,19 @@ from typing import Any
 import pytest
 from sample_schema import stored_schema
 
-from reports_core.extraction import extractor
 from reports_core.extraction.errors import ExtractionError
-from reports_core.extraction.extractor import MAX_OUTPUT_TOKENS, RETRY_TOKEN_LIMIT, extract
+from reports_core.extraction.extractor import DEFAULT_MAX_OUTPUT_TOKENS, RETRY_MARGIN, extract
 from reports_core.extraction.pdf_reader import PdfContent
 from reports_core.extraction.prompts import INSTRUCTIONS, error_part
 from reports_core.extraction.wire import wire_schema
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import CallLimits
 from reports_core.llm.token_budget import estimate_tokens
 from reports_core.llm.types import ImagePart, InputPart, LlmResult, TextPart, Usage
 
 SECRET = "SECRET-CV-TEXT"
+RETRY_TOKEN_LIMIT = CallLimits().request_tokens  # the Azure budget
+FIRST_CALL_LIMIT = RETRY_TOKEN_LIMIT - RETRY_MARGIN
 
 
 def _text(value: str | None, status: str = "found") -> dict[str, Any]:
@@ -70,7 +72,7 @@ def test_the_call_sends_the_wire_schema_the_guide_and_no_reasoning() -> None:
     assert call["schema"] == wire_schema(stored_schema())
     assert call["instructions"] == INSTRUCTIONS
     assert call["reasoning_effort"] == "none"
-    assert call["max_output_tokens"] == MAX_OUTPUT_TOKENS
+    assert call["max_output_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
     assert call["inputs"][0].text.startswith("<field_guide>")
 
 
@@ -139,7 +141,7 @@ def test_a_lone_long_page_loses_the_end_of_its_text() -> None:
     estimate = estimate_tokens(
         call["instructions"], call["inputs"], call["schema"], call["max_output_tokens"]
     )
-    assert estimate <= extractor.TOKEN_LIMIT
+    assert estimate <= FIRST_CALL_LIMIT
     assert result.warnings == ["TRUNCATED"]
 
 
@@ -147,11 +149,11 @@ def test_images_dropped_by_the_reader_are_flagged_too() -> None:
     assert _run(FakeGateway(_good()), "short cv", truncated=True).warnings == ["TRUNCATED"]
 
 
-def test_a_request_that_cannot_fit_is_never_sent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(extractor, "TOKEN_LIMIT", 3_000)  # below the fixed part of the request
+def test_a_request_that_cannot_fit_is_never_sent() -> None:
     gateway = FakeGateway(_good())
+    small = CallLimits(request_tokens=3_400)  # below the fixed part of the request
     with pytest.raises(LlmError) as info:
-        _run(gateway, "A" * 5_000)
+        extract(PdfContent(["A" * 5_000], False), stored_schema(), gateway, small)
     assert info.value.code == "TOO_LARGE"
     assert gateway.calls == []
 
@@ -159,7 +161,7 @@ def test_a_request_that_cannot_fit_is_never_sent(monkeypatch: pytest.MonkeyPatch
 def test_the_retry_still_fits_the_gateway_budget() -> None:
     lines = [f"career[{i}].positions[0].period.start: " + "x" * 200 for i in range(30)]
     retry_part: InputPart = error_part(lines)
-    assert extractor.TOKEN_LIMIT + estimate_tokens("", [retry_part], {}, 0) <= RETRY_TOKEN_LIMIT
+    assert FIRST_CALL_LIMIT + estimate_tokens("", [retry_part], {}, 0) <= RETRY_TOKEN_LIMIT
 
 
 def test_the_stored_schema_is_not_changed() -> None:
@@ -167,3 +169,44 @@ def test_the_stored_schema_is_not_changed() -> None:
     before = copy.deepcopy(stored)
     extract(PdfContent(["cv"], False), stored, FakeGateway(_good()))
     assert stored == before
+
+
+def test_a_bigger_request_limit_sends_a_cv_whole_that_the_default_trims() -> None:
+    pages = ["A" * 6_000, "B" * 6_000, "C" * 6_000]
+    trimmed = FakeGateway(_good())
+    assert _run(trimmed, *pages).warnings == ["TRUNCATED"]
+
+    whole = FakeGateway(_good())
+    result = extract(
+        PdfContent(pages, False), stored_schema(), whole, CallLimits(request_tokens=100_000)
+    )
+
+    assert result.warnings == []
+    assert "C" * 100 in _cv_text(whole.calls[0])
+
+
+def test_a_max_output_override_reaches_the_gateway() -> None:
+    gateway = FakeGateway(_good())
+    extract(
+        PdfContent(["cv"], False),
+        stored_schema(),
+        gateway,
+        CallLimits(100_000, max_output_tokens=9_999),
+    )
+    assert gateway.calls[0]["max_output_tokens"] == 9_999
+
+
+def test_the_default_limits_ask_for_the_usual_output_size() -> None:
+    gateway = FakeGateway(_good())
+    _run(gateway, "cv")
+    assert gateway.calls[0]["max_output_tokens"] == 3_000
+
+
+def test_a_bigger_output_budget_leaves_less_room_for_the_cv() -> None:
+    # The output budget counts against the request limit: 1,000 more tokens is 3,000 bytes less.
+    plain = FakeGateway(_good())
+    _run(plain, "A" * 40_000)
+    big_output = FakeGateway(_good())
+    limits = CallLimits(max_output_tokens=DEFAULT_MAX_OUTPUT_TOKENS + 1_000)
+    extract(PdfContent(["A" * 40_000], False), stored_schema(), big_output, limits)
+    assert _cv_text(plain.calls[0]).count("A") - _cv_text(big_output.calls[0]).count("A") == 3_000

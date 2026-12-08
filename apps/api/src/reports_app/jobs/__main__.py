@@ -28,6 +28,7 @@ from reports_app.persistence.uow import SqlUnitOfWork
 from reports_app.storage.factory import make_blob_store
 from reports_core.llm.config import LlmSettings
 from reports_core.llm.gateway import make_gateway
+from reports_core.llm.limits import CallLimits
 
 
 class Stoppable(Protocol):
@@ -47,10 +48,12 @@ def make_handlers(
     env: Mapping[str, str], make_unit_of_work: Callable[[], UnitOfWork]
 ) -> list[JobHandler]:
     store = make_blob_store(StorageSettings.from_env(env), env.get("AZURE_CLIENT_ID"))
-    gateway = make_gateway(LlmSettings.from_env(env))
+    settings = LlmSettings.from_env(env)
+    gateway = make_gateway(settings)
+    limits = CallLimits.from_settings(settings)
     return [
-        GenerateReportHandler(make_unit_of_work, store, gateway),
-        AnalyzeTemplateHandler(make_unit_of_work, store, gateway),
+        GenerateReportHandler(make_unit_of_work, store, gateway, limits=limits),
+        AnalyzeTemplateHandler(make_unit_of_work, store, gateway, limits=limits),
     ]
 
 

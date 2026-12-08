@@ -53,3 +53,7 @@ def test_a_retry_after_longer_than_a_minute_stops_instead_of_blocking_a_worker()
 )
 def test_other_errors_are_never_retried(code: ErrorCode) -> None:
     assert RetryPolicy(always_max).delay(LlmError(code, status=400), 1) is None
+
+
+def test_a_used_up_daily_limit_is_never_retried() -> None:
+    assert RetryPolicy(always_max).delay(LlmError("AI_DAILY_LIMIT", status=429), 1) is None

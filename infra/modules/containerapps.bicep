@@ -22,6 +22,10 @@ param apiImage string
 @description('Azure OpenAI endpoint and deployment for the worker. The key is a vault reference.')
 param modelEndpoint string
 param modelDeployment string
+@description('azure or gemini. It picks the env var that receives the model-api-key secret.')
+param modelProvider string
+param geminiModel string
+param llmTpmBudget int
 @description('Email sender for invitations and resets. Identifiers only: the SMTP password is a vault reference.')
 param emailFrom string
 param smtpHost string
@@ -186,7 +190,10 @@ resource workerApp 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'LLM_MODE', value: 'live' }
             { name: 'AZURE_OPENAI_ENDPOINT', value: modelEndpoint }
             { name: 'AZURE_OPENAI_DEPLOYMENT', value: modelDeployment }
-            { name: 'AZURE_OPENAI_API_KEY', secretRef: 'model-api-key' }
+            { name: 'LLM_PROVIDER', value: modelProvider }
+            { name: 'GEMINI_MODEL', value: geminiModel }
+            { name: 'LLM_TPM_BUDGET', value: string(llmTpmBudget) }
+            { name: modelProvider == 'gemini' ? 'GEMINI_API_KEY' : 'AZURE_OPENAI_API_KEY', secretRef: 'model-api-key' }
           ]
         }
       ]
