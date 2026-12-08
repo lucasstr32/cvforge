@@ -1,0 +1,96 @@
+"""The analyze_template handler, on in-memory rows and blobs, with recorded model answers."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fakes import FakeStore, InMemoryBlobStore
+
+from reports_app.domain.entities import Job, TemplateVersion
+from reports_app.jobs.handlers import Fatal, Retryable, WorkerContext
+from reports_app.jobs.handlers.analyze_template import AnalyzeTemplateHandler
+from reports_core.llm.errors import LlmError
+from reports_core.llm.replay import ReplayLlmClient
+from reports_core.llm.types import LlmResult
+
+FIXTURES = Path(__file__).resolve().parents[3].parent / "fixtures" / "synthetic"
+CTX = WorkerContext(worker_id="w1")
+
+
+class BusyGateway:
+    def structured(self, **kwargs: Any) -> LlmResult:
+        raise LlmError("AI_BUSY", status=429)
+
+
+class Case:
+    """One uploaded template waiting for analysis."""
+
+    def __init__(self, template: str = "base.docx", gateway: Any = None) -> None:
+        self.store = FakeStore()
+        self.blobs = InMemoryBlobStore()
+        self.version = TemplateVersion(uploaded_by="oid-m", blob_key="templates/t.docx", sha256="s")
+        self.store.template_versions[self.version.id] = self.version
+        self.blobs.blobs[self.version.blob_key] = (FIXTURES / "templates" / template).read_bytes()
+        self.job = Job(
+            kind="analyze_template",
+            subject_id=self.version.id,
+            idempotency_key=f"analyze_template:{self.version.id}",
+        )
+        self.handler = AnalyzeTemplateHandler(
+            self.store.new_uow, self.blobs, gateway or ReplayLlmClient(FIXTURES / "cassettes")
+        )
+
+    def saved(self) -> TemplateVersion:
+        return self.store.template_versions[self.version.id]
+
+
+def test_the_base_template_ends_in_pending_review_with_map_schema_and_warnings() -> None:
+    case = Case()
+
+    case.handler.handle(case.job, CTX)
+
+    version = case.saved()
+    assert version.status == "pending_review"
+    assert version.template_map is not None and version.template_map["fields"]
+    assert version.extraction_schema is not None
+    assert version.analysis_warnings  # the base template has some, for the review page
+    assert all(isinstance(warning, str) for warning in version.analysis_warnings)
+    assert (version.number, version.is_active) == (None, False)
+
+
+def test_a_stored_file_that_is_not_a_safe_docx_is_fatal() -> None:
+    case = Case()
+    case.blobs.blobs[case.version.blob_key] = b"not a docx"
+
+    with pytest.raises(Fatal) as error:
+        case.handler.handle(case.job, CTX)
+
+    assert error.value.code == "TEMPLATE_REJECTED"
+
+
+def test_giving_up_fails_the_version_and_keeps_the_error_code() -> None:
+    case = Case()
+
+    case.handler.give_up(case.job, "TEMPLATE_NOT_UNDERSTOOD")
+
+    version = case.saved()
+    assert (version.status, version.note) == ("failed", "TEMPLATE_NOT_UNDERSTOOD")
+
+
+def test_a_busy_model_is_retryable_and_the_version_stays_analyzing() -> None:
+    case = Case(gateway=BusyGateway())
+
+    with pytest.raises(Retryable) as error:
+        case.handler.handle(case.job, CTX)
+
+    assert error.value.code == "AI_BUSY"
+    assert case.saved().status == "analyzing"
+
+
+def test_a_version_that_is_not_analyzing_is_left_alone() -> None:
+    case = Case(gateway=BusyGateway())  # a model call would raise
+    case.version.status = "cancelled"
+
+    case.handler.handle(case.job, CTX)
+
+    assert case.saved().status == "cancelled"

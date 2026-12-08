@@ -1,0 +1,271 @@
+"""The generate_report handler, on in-memory rows and blobs, with recorded model answers."""
+
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fakes import FakeStore, InMemoryBlobStore
+
+from reports_app.domain.entities import (
+    Candidate,
+    CvDocument,
+    Job,
+    Position,
+    Report,
+    TemplateVersion,
+)
+from reports_app.jobs.handlers import Fatal, Retryable, WorkerContext
+from reports_app.jobs.handlers.generate_report import GenerateReportHandler
+from reports_core.llm.errors import LlmError
+from reports_core.llm.replay import ReplayLlmClient
+from reports_core.llm.types import LlmResult
+from reports_core.template.analyzer import analyze_template
+
+FIXTURES = Path(__file__).resolve().parents[3].parent / "fixtures" / "synthetic"
+CTX = WorkerContext(worker_id="w1")
+
+
+class BusyGateway:
+    def structured(self, **kwargs: Any) -> LlmResult:
+        raise LlmError("AI_BUSY", status=429)
+
+
+class Case:
+    """One queued report with the base template in use."""
+
+    def __init__(self, cv_name: str, *, active: bool = True) -> None:
+        self.store = FakeStore()
+        self.blobs = InMemoryBlobStore()
+        template = (FIXTURES / "templates" / "base.docx").read_bytes()
+        analysis = analyze_template(template, ReplayLlmClient(FIXTURES / "cassettes"))
+        version = TemplateVersion(
+            uploaded_by="m",
+            blob_key="templates/t.docx",
+            sha256="s",
+            status="confirmed",
+            template_map=analysis.template_map.model_dump(),
+            extraction_schema=analysis.extraction_schema,
+            is_active=active,
+        )
+        self.version = version
+        self.store.template_versions[version.id] = version
+        self.blobs.blobs[version.blob_key] = template
+
+        self.position = Position(
+            job_title="Data Engineer", hiring_company="Contoso", created_by_email="a@b.test"
+        )
+        self.candidate = Candidate(position_id=self.position.id)
+        self.cv = CvDocument(
+            candidate_id=self.candidate.id, blob_key="cvs/c.pdf", sha256="s", size_bytes=1
+        )
+        self.report = Report(
+            candidate_id=self.candidate.id, cv_document_id=self.cv.id, requested_by="oid"
+        )
+        self.store.positions[self.position.id] = self.position
+        self.store.candidates[self.candidate.id] = self.candidate
+        self.store.cv_documents[self.cv.id] = self.cv
+        self.store.reports[self.report.id] = self.report
+        self.blobs.blobs[self.cv.blob_key] = (FIXTURES / "cvs" / f"{cv_name}.pdf").read_bytes()
+        self.job = Job(kind="generate_report", subject_id=self.report.id, idempotency_key="k")
+
+    def handler(self, gateway: Any = None) -> GenerateReportHandler:
+        return GenerateReportHandler(
+            self.store.new_uow,
+            self.blobs,
+            gateway or ReplayLlmClient(FIXTURES / "cassettes"),
+            today=lambda: date(2026, 11, 15),
+        )
+
+
+def test_the_happy_path_stores_the_report_and_marks_it_ready() -> None:
+    case = Case("multi-position")
+
+    case.handler().handle(case.job, CTX)
+
+    report = case.report
+    assert report.status == "ready"
+    assert report.blob_key == f"reports/{report.id}.docx"
+    assert report.template_version_id == case.version.id
+    assert report.extraction is not None
+    assert case.blobs.blobs[report.blob_key].startswith(b"PK")  # a .docx is a zip
+    assert case.cv.pages and case.cv.pages >= 1
+    assert case.candidate.display_name
+    assert case.position.template_version_id is None  # The position is not pinned
+
+
+def test_a_report_uses_the_version_in_use_even_when_the_position_was_pinned_to_another() -> None:
+    case = Case("multi-position")
+    old = TemplateVersion(uploaded_by="m", blob_key="k", sha256="s", status="confirmed", number=1)
+    case.store.template_versions[old.id] = old
+    case.position.template_version_id = old.id  # a pin left over from the old pinning model
+
+    case.handler().handle(case.job, CTX)
+
+    assert case.report.template_version_id == case.version.id
+    assert case.position.template_version_id == old.id  # the old column is left as it was
+
+
+def test_a_new_ready_report_supersedes_the_old_one_and_deletes_its_file() -> None:
+    case = Case("multi-position")
+    old = Report(case.candidate.id, case.cv.id, "oid", status="ready", blob_key="reports/old.docx")
+    case.store.reports[old.id] = old
+    case.blobs.blobs["reports/old.docx"] = b"old"
+
+    case.handler().handle(case.job, CTX)
+
+    assert case.report.status == "ready" and case.report.superseded_at is None
+    assert old.superseded_at is not None and old.blob_key is None
+    assert "reports/old.docx" not in case.blobs.blobs
+
+
+def test_a_failed_new_report_leaves_the_old_one_as_it_is() -> None:
+    case = Case("multi-position")
+    old = Report(case.candidate.id, case.cv.id, "oid", status="ready", blob_key="reports/old.docx")
+    case.store.reports[old.id] = old
+    case.blobs.blobs["reports/old.docx"] = b"old"
+
+    case.handler().give_up(case.job, "INTERNAL")
+
+    assert old.superseded_at is None and old.blob_key == "reports/old.docx"
+    assert "reports/old.docx" in case.blobs.blobs
+
+
+def test_a_cv_that_is_not_a_cv_is_fatal() -> None:
+    case = Case("not-a-cv")
+
+    with pytest.raises(Fatal) as info:
+        case.handler().handle(case.job, CTX)
+
+    assert info.value.code == "NOT_A_CV"
+
+
+def test_an_encrypted_pdf_is_fatal() -> None:
+    case = Case("encrypted")
+
+    with pytest.raises(Fatal) as info:
+        case.handler().handle(case.job, CTX)
+
+    assert info.value.code == "PDF_ENCRYPTED"
+
+
+def test_a_busy_model_is_retryable_and_the_report_goes_back_to_queued() -> None:
+    case = Case("multi-position")
+
+    with pytest.raises(Retryable) as info:
+        case.handler(BusyGateway()).handle(case.job, CTX)
+
+    assert info.value.code == "AI_BUSY"
+    assert case.report.status == "queued"
+
+
+def test_without_a_template_in_use_the_job_is_fatal() -> None:
+    case = Case("multi-position", active=False)
+
+    with pytest.raises(Fatal) as info:
+        case.handler().handle(case.job, CTX)
+
+    assert info.value.code == "NO_TEMPLATE"
+
+
+def test_give_up_marks_the_report_failed_with_the_code() -> None:
+    case = Case("not-a-cv")
+
+    case.handler().give_up(case.job, "NOT_A_CV")
+
+    assert case.report.status == "failed"
+    assert case.report.error_code == "NOT_A_CV"
+
+
+def test_a_report_that_is_already_final_is_left_alone() -> None:
+    case = Case("multi-position")
+    case.report.status = "ready"
+
+    case.handler().handle(case.job, CTX)
+
+    assert case.report.blob_key is None
+
+
+def test_a_report_left_in_a_working_status_by_a_crash_runs_again() -> None:
+    case = Case("multi-position")
+    case.report.status = "extracting"
+
+    case.handler().handle(case.job, CTX)
+
+    assert case.report.status == "ready"
+
+
+class HookedBlobs(InMemoryBlobStore):
+    """Runs a hook just before the handler's first read of a key, or just after a put."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.before_open: dict[str, Any] = {}
+        self.after_put: Any = None
+
+    def open(self, key: str) -> Any:
+        if hook := self.before_open.pop(key, None):
+            hook()
+        return super().open(key)
+
+    def put(self, key: str, data: Any, content_type: str) -> None:
+        super().put(key, data, content_type)
+        if self.after_put:
+            self.after_put()
+
+
+def _delete_candidate(case: Case) -> None:
+    """What a Manager's deletion does to the rows: the candidate and all that hangs on it."""
+    del case.store.reports[case.report.id]
+    del case.store.cv_documents[case.cv.id]
+    del case.store.candidates[case.candidate.id]
+
+
+def test_a_report_deleted_while_the_cv_is_read_ends_quietly() -> None:
+    case = Case("multi-position")
+    blobs = HookedBlobs()
+    blobs.blobs = case.blobs.blobs
+    case.blobs = blobs
+    blobs.before_open[case.cv.blob_key] = lambda: _delete_candidate(case)
+
+    case.handler().handle(case.job, CTX)  # no error
+
+    assert not case.store.reports
+
+
+def test_a_report_deleted_during_extraction_ends_quietly() -> None:
+    case = Case("multi-position")
+    replay = ReplayLlmClient(FIXTURES / "cassettes")
+
+    class DeletingGateway:
+        def structured(self, **kwargs: Any) -> LlmResult:
+            result = replay.structured(**kwargs)
+            _delete_candidate(case)
+            return result
+
+    case.handler(DeletingGateway()).handle(case.job, CTX)  # no error
+
+    assert not case.store.reports
+    assert not [k for k in case.blobs.blobs if k.startswith("reports/")]
+
+
+def test_a_report_deleted_while_rendering_leaves_no_file_behind() -> None:
+    case = Case("multi-position")
+    blobs = HookedBlobs()
+    blobs.blobs = case.blobs.blobs
+    case.blobs = blobs
+    blobs.after_put = lambda: _delete_candidate(case)
+
+    case.handler().handle(case.job, CTX)  # no error
+
+    assert not [k for k in blobs.blobs if k.startswith("reports/")]
+
+
+def test_a_candidate_deleted_before_the_start_ends_quietly() -> None:
+    """The report row is still visible, but the candidate under it is already gone."""
+    case = Case("multi-position")
+    del case.store.candidates[case.candidate.id]
+
+    case.handler().handle(case.job, CTX)  # no LookupError
+
+    assert case.report.status == "queued"  # nothing moved
