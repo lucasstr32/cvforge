@@ -49,6 +49,10 @@ class PositionRepository(Protocol):
         """Deletes the position with its candidates, CVs and reports. False if it is missing."""
         ...
 
+    def reassign_creator(self, from_email: str, to_email: str) -> int:
+        """Gives every position made by `from_email` to `to_email`. Returns how many."""
+        ...
+
 
 class CandidateRepository(Protocol):
     def add(self, candidate: Candidate) -> None: ...
@@ -136,6 +140,14 @@ class UserRepository(Protocol):
     def list_all(self) -> list[User]: ...  # oldest first, at most 500
     def has_active_manager(self) -> bool: ...
     def update(self, user: User) -> None: ...
+    def lock_active_managers(self) -> list[UUID]:
+        """Ids of the active Managers, locked until the transaction ends, so two Managers
+        cannot remove each other at once."""
+        ...
+
+    def delete(self, id: UUID) -> bool:
+        """Deletes the account; its links go with it. False if it is missing."""
+        ...
 
 
 class AccountTokenRepository(Protocol):

@@ -52,6 +52,7 @@ class ErrorCode(StrEnum):
     SETUP_CODE_INVALID = "SETUP_CODE_INVALID"
     ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND"
     OWN_ACCOUNT = "OWN_ACCOUNT"
+    LAST_MANAGER = "LAST_MANAGER"
 
 
 # Fixed text only: a message never includes document content, file names or stack traces.
@@ -123,7 +124,10 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SETUP_CLOSED: "Setup is already done. Sign in, or ask a Manager for an invitation.",
     ErrorCode.SETUP_CODE_INVALID: "The setup code is not correct.",
     ErrorCode.ACCOUNT_NOT_FOUND: "We couldn't find that account. Reload the page.",
-    ErrorCode.OWN_ACCOUNT: "You can't block or unblock your own account.",
+    ErrorCode.OWN_ACCOUNT: "You can't change or delete your own account.",
+    ErrorCode.LAST_MANAGER: (
+        "There must always be one active Manager. Make someone else a Manager first."
+    ),
 }
 
 
@@ -235,3 +239,7 @@ def account_not_found() -> AppError:
 
 def own_account() -> AppError:
     return AppError(ErrorCode.OWN_ACCOUNT, 409)
+
+
+def last_manager() -> AppError:
+    return AppError(ErrorCode.LAST_MANAGER, 409)

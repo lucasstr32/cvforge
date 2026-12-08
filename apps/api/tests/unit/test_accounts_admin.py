@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from reports_app.auth.models import CurrentUser, Role
 from reports_app.auth.passwords import hash_password
 from reports_app.auth.tokens import TOKEN_SECRET_ENV, api_validator, issue_token
-from reports_app.domain.entities import User
+from reports_app.domain.entities import AccountToken, Position, User
 from reports_app.errors import AppError, ErrorCode
 from reports_app.services.accounts import (
     AccountService,
@@ -196,6 +196,157 @@ def test_accounts_are_listed(service: AccountService, db: FakeStore) -> None:
     assert [u.id for u in service.list_accounts()] == [boss.id, ana.id]
 
 
+# --- delete and change role ---
+
+
+def add_position(db: FakeStore, created_by: str) -> Position:
+    position = Position(job_title="Engineer", hiring_company="Acme", created_by_email=created_by)
+    db.positions[position.id] = position
+    return position
+
+
+def test_deleting_an_account_removes_it_and_its_links(
+    service: AccountService, db: FakeStore
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    ana = add_user(db, "ana@example.test")
+    link = AccountToken(
+        user_id=ana.id, purpose="reset", token_hash=b"h", expires_at=datetime.now(UTC)
+    )
+    db.account_tokens[link.id] = link
+
+    service.delete(as_actor(boss), ana.id)
+
+    assert ana.id not in db.users
+    assert boss.id in db.users
+    assert db.account_tokens == {}
+
+
+def test_deleting_an_account_gives_its_positions_to_the_actor(
+    service: AccountService, db: FakeStore
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    ana = add_user(db, "ana@example.test")
+    add_user(db, "ben@example.test")
+    mine = [add_position(db, "ana@example.test"), add_position(db, "ana@example.test")]
+    bens = add_position(db, "ben@example.test")
+
+    moved = service.delete(as_actor(boss), ana.id)
+
+    assert moved == 2
+    assert [p.created_by_email for p in mine] == ["boss@example.test"] * 2
+    assert bens.created_by_email == "ben@example.test"
+    [event] = db.audit_events
+    assert event.action == "account.deleted"
+    assert event.actor_oid == str(boss.id)
+    assert event.details == {"positions_reassigned": 2}
+
+
+def test_a_deleted_accounts_session_is_refused(service: AccountService, db: FakeStore) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    ana = add_user(db, "ana@example.test")
+    token = token_for(ana)
+    make_validator(service).validate(token)
+
+    service.delete(as_actor(boss), ana.id)
+
+    with pytest.raises(AppError) as excinfo:
+        make_validator(service).validate(token)
+    assert excinfo.value.code == ErrorCode.UNAUTHENTICATED
+
+
+@pytest.mark.parametrize("action", ["delete", "change_role"])
+def test_a_manager_cannot_delete_or_change_their_own_account(
+    service: AccountService, db: FakeStore, action: str
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    args = ("Consultant",) if action == "change_role" else ()
+    with pytest.raises(AppError) as excinfo:
+        getattr(service, action)(as_actor(boss), boss.id, *args)
+    assert excinfo.value.code == ErrorCode.OWN_ACCOUNT
+    assert (db.users[boss.id].role, db.audit_events) == ("Manager", [])
+
+
+@pytest.mark.parametrize("action", ["delete", "change_role"])
+def test_deleting_or_changing_an_unknown_account_is_not_found(
+    service: AccountService, db: FakeStore, action: str
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    args = ("Manager",) if action == "change_role" else ()
+    with pytest.raises(AppError) as excinfo:
+        getattr(service, action)(
+            as_actor(boss), User(email="x@example.test", role="Manager").id, *args
+        )
+    assert excinfo.value.code == ErrorCode.ACCOUNT_NOT_FOUND
+
+
+def test_a_manager_can_delete_another_manager_while_one_stays(
+    service: AccountService, db: FakeStore
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    other = add_user(db, "other@example.test", role="Manager")
+    service.delete(as_actor(boss), other.id)
+    assert other.id not in db.users
+
+
+def stale_actor_with_one_manager_left(db: FakeStore) -> tuple[CurrentUser, User]:
+    """The race: the actor was blocked by another Manager after their request was accepted, so
+    the target is the only active Manager, though the actor's token was valid a moment ago."""
+    actor = add_user(db, "boss@example.test", role="Manager")
+    target = add_user(db, "other@example.test", role="Manager")
+    stale = as_actor(actor)
+    actor.status = "blocked"
+    return stale, target
+
+
+@pytest.mark.parametrize("action", ["block", "delete", "demote"])
+def test_the_last_active_manager_cannot_be_removed(
+    service: AccountService, db: FakeStore, action: str
+) -> None:
+    actor, target = stale_actor_with_one_manager_left(db)
+    calls = {
+        "block": lambda: service.block(actor, target.id),
+        "delete": lambda: service.delete(actor, target.id),
+        "demote": lambda: service.change_role(actor, target.id, "Consultant"),
+    }
+    with pytest.raises(AppError) as excinfo:
+        calls[action]()
+    assert (excinfo.value.code, excinfo.value.status_code) == (ErrorCode.LAST_MANAGER, 409)
+    assert (db.users[target.id].status, db.users[target.id].role) == ("active", "Manager")
+    assert db.audit_events == []
+
+
+def test_a_manager_can_be_demoted_while_another_is_active(
+    service: AccountService, db: FakeStore
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    other = add_user(db, "other@example.test", role="Manager")
+    service.change_role(as_actor(boss), other.id, "Consultant")
+    assert db.users[other.id].role == "Consultant"
+
+
+def test_a_promoted_consultant_is_a_manager_on_the_next_request(
+    service: AccountService, db: FakeStore
+) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    ana = add_user(db, "ana@example.test")
+    token = token_for(ana)
+    assert make_validator(service).validate(token).roles == frozenset({Role.CONSULTANT})
+
+    service.change_role(as_actor(boss), ana.id, "Manager")
+
+    assert make_validator(service).validate(token).roles == frozenset({Role.MANAGER})
+    [event] = db.audit_events
+    assert (event.action, event.details) == ("account.role_changed", {"as_manager": True})
+
+
+def test_an_unchanged_role_writes_no_audit_event(service: AccountService, db: FakeStore) -> None:
+    boss = add_user(db, "boss@example.test", role="Manager")
+    ana = add_user(db, "ana@example.test")
+    service.change_role(as_actor(boss), ana.id, "Consultant")
+    assert db.audit_events == []
+
+
 # --- the account check on every request ---
 
 
@@ -332,10 +483,37 @@ def test_blocking_yourself_through_the_api_is_refused(
     assert (response.status_code, response.json()["code"]) == (409, "OWN_ACCOUNT")
 
 
+def test_a_manager_deletes_and_changes_roles_through_the_api(
+    client_and_users: tuple[TestClient, User, User], db: FakeStore
+) -> None:
+    client, boss, ana = client_and_users
+    add_position(db, "ana@example.test")
+
+    changed = client.post(f"/accounts/{ana.id}/role", json={"role": "Manager"}, headers=auth(boss))
+    assert changed.status_code == 204
+    assert db.users[ana.id].role == "Manager"
+    bad = client.post(f"/accounts/{ana.id}/role", json={"role": "Boss"}, headers=auth(boss))
+    assert (bad.status_code, bad.json()["code"]) == (400, "INVALID_INPUT")
+
+    deleted = client.delete(f"/accounts/{ana.id}", headers=auth(boss))
+    assert (deleted.status_code, deleted.json()) == (200, {"positions_reassigned": 1})
+    assert ana.id not in db.users
+
+
+def test_deleting_yourself_through_the_api_is_refused(
+    client_and_users: tuple[TestClient, User, User],
+) -> None:
+    client, boss, _ = client_and_users
+    response = client.delete(f"/accounts/{boss.id}", headers=auth(boss))
+    assert (response.status_code, response.json()["code"]) == (409, "OWN_ACCOUNT")
+
+
 @pytest.mark.parametrize(
     ("method", "path"),
     [
         ("get", "/accounts"),
+        ("delete", "/accounts/00000000-0000-0000-0000-000000000001"),
+        ("post", "/accounts/00000000-0000-0000-0000-000000000001/role"),
         ("post", "/accounts/invitations"),
         ("post", "/accounts/00000000-0000-0000-0000-000000000001/block"),
         ("post", "/accounts/00000000-0000-0000-0000-000000000001/unblock"),
