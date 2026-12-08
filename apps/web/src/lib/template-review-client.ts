@@ -85,6 +85,24 @@ export async function cancelTemplate(
   }
 }
 
+export async function retryAnalysis(
+  id: string,
+  fetchImpl: Fetch = fetch,
+): Promise<{ ok: true } | { ok: false; code: string | undefined }> {
+  try {
+    const response = await fetchImpl(`/api/templates/${id}/retry`, {
+      method: "POST",
+    });
+    if (response.ok) return { ok: true };
+    return {
+      ok: false,
+      code: codeOf(await response.json().catch(() => undefined)),
+    };
+  } catch {
+    return { ok: false, code: undefined };
+  }
+}
+
 /**
  * Asks at once, then every few seconds while the template is being analyzed. It stops by
  * itself when the analysis is over or the route refuses; a request that fails without an answer

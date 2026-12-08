@@ -13,6 +13,8 @@ from reports_core.llm.errors import LlmError
 from reports_core.llm.limits import CallLimits
 from reports_core.llm.replay import ReplayLlmClient
 from reports_core.llm.types import LlmResult
+from reports_core.template import analyzer
+from reports_core.template.analyzer import AnalysisBudget
 
 FIXTURES = Path(__file__).resolve().parents[3].parent / "fixtures" / "synthetic"
 CTX = WorkerContext(worker_id="w1")
@@ -172,3 +174,24 @@ def test_the_handler_passes_its_limits_to_the_analysis() -> None:
         case.handler.handle(case.job, CTX)
 
     assert gateway.max_output == [7_777]
+
+
+def test_the_budget_and_the_reviewer_reach_the_analysis(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
+    real = analyzer.analyze_template
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("reports_app.jobs.handlers.analyze_template.analyze_template", spy)
+    case = Case()
+    budget, reviewer = AnalysisBudget(max_calls=4), ReplayLlmClient(FIXTURES / "cassettes")
+    case.handler = AnalyzeTemplateHandler(
+        case.store.new_uow, case.blobs, case.handler._gateway, budget=budget, reviewer=reviewer
+    )
+
+    case.handler.handle(case.job, CTX)
+
+    assert seen["budget"] is budget
+    assert seen["reviewer"] is reviewer

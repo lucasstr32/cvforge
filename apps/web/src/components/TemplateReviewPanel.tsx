@@ -5,6 +5,7 @@ import {
   cancelTemplate,
   confirmTemplate,
   fetchReview,
+  retryAnalysis,
   watchReview,
 } from "../lib/template-review-client";
 import {
@@ -29,10 +30,12 @@ export function TemplateReviewPanel({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [finished, setFinished] = useState<Finished>();
+  // Bumped after a retry, so polling starts again.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(
     () => watchReview(() => fetchReview(id), setReview, setProblem),
-    [id],
+    [id, attempt],
   );
 
   const tree = review?.tree ?? null;
@@ -65,6 +68,19 @@ export function TemplateReviewPanel({ id }: { id: string }) {
     setBusy(false);
   }
 
+  async function retry() {
+    setBusy(true);
+    setError(undefined);
+    const result = await retryAnalysis(id);
+    if (result.ok) {
+      setReview({ id, status: "analyzing", note: null, tree: null });
+      setAttempt((n) => n + 1);
+    } else {
+      setError(result.code ?? "UNKNOWN");
+    }
+    setBusy(false);
+  }
+
   return (
     <TemplateReviewView
       id={id}
@@ -90,6 +106,7 @@ export function TemplateReviewPanel({ id }: { id: string }) {
       }}
       onConfirm={confirm}
       onCancel={cancel}
+      onRetry={retry}
     />
   );
 }

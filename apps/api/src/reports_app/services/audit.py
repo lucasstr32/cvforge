@@ -21,6 +21,7 @@ class AuditAction(StrEnum):
     TEMPLATE_CONFIRM = "template.confirm"
     TEMPLATE_CANCEL = "template.cancel"
     TEMPLATE_ACTIVATE = "template.activate"
+    TEMPLATE_RETRY = "template.retry"
     REPORT_DOWNLOAD = "report.download"
     POSITION_DELETE = "position.delete"
     POSITION_UPDATE_TEMPLATE = "position.update_template"

@@ -102,6 +102,14 @@ def test_the_gemini_model_is_read_and_empty_means_not_set() -> None:
     assert LlmSettings.from_env({"GEMINI_MODEL": "gemini-3-flash"}).gemini_model == "gemini-3-flash"
 
 
+def test_the_gemini_review_model_is_optional_and_empty_means_not_set() -> None:
+    assert LlmSettings.from_env({}).gemini_review_model is None
+    assert LlmSettings.from_env({"GEMINI_REVIEW_MODEL": ""}).gemini_review_model is None
+    settings = LlmSettings.from_env({"GEMINI_REVIEW_MODEL": "gemini-3-pro"})
+    assert settings.gemini_review_model == "gemini-3-pro"
+    assert settings.gemini_model is None  # the two are read independently
+
+
 def test_max_output_tokens_is_optional_and_a_whole_number_above_zero() -> None:
     assert LlmSettings.from_env({}).max_output_tokens is None
     assert LlmSettings.from_env({"LLM_MAX_OUTPUT_TOKENS": ""}).max_output_tokens is None

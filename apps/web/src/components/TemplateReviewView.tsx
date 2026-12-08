@@ -29,7 +29,7 @@ type TemplateReviewViewProps = {
   choices: Choices;
   dialog: "confirm" | "cancel" | null;
   busy: boolean;
-  /** The code of a failed confirm or cancel, if any. */
+  /** The code of a failed confirm, cancel or retry, if any. */
   error: string | undefined;
   finished: Finished | undefined;
   onChooseField: (key: string, value: WhenMissing) => void;
@@ -37,6 +37,7 @@ type TemplateReviewViewProps = {
   onDialog: (dialog: "confirm" | "cancel" | null) => void;
   onConfirm: () => void;
   onCancel: () => void;
+  onRetry: () => void;
 };
 
 /**
@@ -85,11 +86,19 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
         <p role="alert" className={styles.error}>
           {templateMessage(review.note)}
         </p>
-        <p>
+        {props.error !== undefined && (
+          <p role="alert" className={styles.error}>
+            {templateMessage(props.error)}
+          </p>
+        )}
+        <div className={styles.actions}>
+          <button type="button" onClick={props.onRetry} disabled={props.busy}>
+            {props.busy ? "Retrying…" : "Retry analysis"}
+          </button>
           <Link href="/templates" className="buttonLink">
             Upload another template
           </Link>
-        </p>
+        </div>
       </div>
     );
   }

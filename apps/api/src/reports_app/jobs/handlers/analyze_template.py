@@ -22,6 +22,8 @@ from reports_core.llm.errors import LlmError
 from reports_core.llm.limits import DEFAULT_LIMITS, CallLimits
 from reports_core.llm.types import LlmGateway
 from reports_core.template.analyzer import (
+    DEFAULT_BUDGET,
+    AnalysisBudget,
     TemplateAnalysisFailed,
     TemplateTooLarge,
     analyze_template,
@@ -40,11 +42,15 @@ class AnalyzeTemplateHandler:
         store: BlobStore,
         gateway: LlmGateway,
         limits: CallLimits = DEFAULT_LIMITS,
+        budget: AnalysisBudget = DEFAULT_BUDGET,
+        reviewer: LlmGateway | None = None,
     ) -> None:
         self._new_uow = new_uow
         self._store = store
         self._gateway = gateway
         self._limits = limits
+        self._budget = budget
+        self._reviewer = reviewer
 
     def handle(self, job: Job, ctx: WorkerContext) -> None:
         blob_key = self._blob_key_if_analyzing(job.subject_id)
@@ -53,7 +59,9 @@ class AnalyzeTemplateHandler:
         with self._store.open(blob_key) as stream:
             docx = stream.read()
         try:
-            result = analyze_template(docx, self._gateway, self._limits)
+            result = analyze_template(
+                docx, self._gateway, self._limits, budget=self._budget, reviewer=self._reviewer
+            )
         except LlmError as error:
             if error.code == "AI_BUSY":
                 raise Retryable("AI_BUSY") from None

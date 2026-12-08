@@ -28,6 +28,8 @@ class LlmSettings:
     reasoning_effort: ReasoningEffort = "low"
     provider: Provider = "azure"
     gemini_model: str | None = None
+    # None means "review with the same model as the analysis".
+    gemini_review_model: str | None = None
     # None means "use the caller's own limit".
     max_output_tokens: int | None = None
 
@@ -44,6 +46,7 @@ class LlmSettings:
             reasoning_effort=_parse_effort(env.get("LLM_REASONING_EFFORT") or "low"),
             provider=_parse_provider(env.get("LLM_PROVIDER") or "azure"),
             gemini_model=env.get("GEMINI_MODEL") or None,
+            gemini_review_model=env.get("GEMINI_REVIEW_MODEL") or None,
             max_output_tokens=_parse_max_output_tokens(env.get("LLM_MAX_OUTPUT_TOKENS")),
         )
 
