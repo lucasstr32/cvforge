@@ -139,6 +139,14 @@ class SqlPositionRepository(_SqlRepository[entities.Position]):
         result = self._session.execute(delete(models.Position).where(models.Position.id == id))
         return result.rowcount == 1  # type: ignore[attr-defined, no-any-return]
 
+    def reassign_creator(self, from_email: str, to_email: str) -> int:
+        result = self._session.execute(
+            update(models.Position)
+            .where(models.Position.created_by_email == from_email)
+            .values(created_by_email=to_email)
+        )
+        return result.rowcount  # type: ignore[attr-defined, no-any-return]
+
 
 class SqlCandidateRepository(_SqlRepository[entities.Candidate]):
     row_cls = models.Candidate
@@ -248,6 +256,21 @@ class SqlUserRepository(_SqlRepository[entities.User]):
     def has_active_manager(self) -> bool:
         query = select(models.User.id).filter_by(role="Manager", status="active").limit(1)
         return self._session.scalar(query) is not None
+
+    def lock_active_managers(self) -> list[UUID]:
+        # In id order, so two transactions lock the rows in the same order.
+        query = (
+            select(models.User.id)
+            .where(models.User.role == "Manager", models.User.status == "active")
+            .order_by(models.User.id)
+            .with_for_update()
+        )
+        return list(self._session.scalars(query))
+
+    def delete(self, id: UUID) -> bool:
+        # A SQL DELETE, so the database cascades to the account's links.
+        result = self._session.execute(delete(models.User).where(models.User.id == id))
+        return result.rowcount == 1  # type: ignore[attr-defined, no-any-return]
 
 
 class SqlAccountTokenRepository(_SqlRepository[entities.AccountToken]):

@@ -7,6 +7,8 @@ The rules that keep accounts safe live here:
 - Sign-in gives one answer for an unknown email, a wrong password and an account not yet
   activated, and costs the same time for all three. A blocked account is told so only after
   the right password.
+- A Manager never changes or deletes their own account, and there is always at least one active
+  Manager: the active Managers are locked first, so two Managers cannot remove each other at once.
 - An email is sent before the transaction commits: if it cannot be sent, nothing is saved.
 
 Nothing here logs an email, a password or a link value.
@@ -43,6 +45,7 @@ from reports_app.errors import (
     invalid_credentials,
     invalid_email,
     invalid_link,
+    last_manager,
     own_account,
     setup_closed,
     setup_code_invalid,
@@ -262,9 +265,10 @@ class AccountService:
         """Ends the account's open links and every session started before now."""
         now = self._now()
         with self._new_uow() as uow:
-            user = self._other_account(uow, actor, user_id)
+            user, managers = self._other_account(uow, actor, user_id)
             if user.status == "blocked":
                 return
+            _keep_one_manager(user, managers)
             user.status = "blocked"
             user.credentials_changed_at = now
             uow.users.update(user)
@@ -278,7 +282,7 @@ class AccountService:
         """Back to active, or to invited if no password was ever set (it then needs a new
         invitation: the old links stay ended)."""
         with self._new_uow() as uow:
-            user = self._other_account(uow, actor, user_id)
+            user, _ = self._other_account(uow, actor, user_id)
             if user.status != "blocked":
                 return
             user.status = "active" if user.password_hash else "invited"
@@ -288,14 +292,54 @@ class AccountService:
             )
             uow.commit()
 
-    def _other_account(self, uow: UnitOfWork, actor: CurrentUser, user_id: UUID) -> User:
-        """A Manager never blocks or unblocks themselves, so the last active Manager stays."""
+    def delete(self, actor: CurrentUser, user_id: UUID) -> int:
+        """Deletes the account and its links. Its positions go to the actor. Returns how many."""
+        with self._new_uow() as uow:
+            user, managers = self._other_account(uow, actor, user_id)
+            _keep_one_manager(user, managers)
+            moved = uow.positions.reassign_creator(user.email, actor.email)
+            uow.users.delete(user.id)
+            AuditService(uow.audit).record(
+                actor,
+                AuditAction.ACCOUNT_DELETED,
+                EntityType.USER,
+                user.id,
+                {"positions_reassigned": moved},
+            )
+            uow.commit()
+            return moved
+
+    def change_role(self, actor: CurrentUser, user_id: UUID, role: str) -> None:
+        with self._new_uow() as uow:
+            user, managers = self._other_account(uow, actor, user_id)
+            if user.role == role:
+                return
+            if role != Role.MANAGER:
+                _keep_one_manager(user, managers)
+            user.role = role
+            uow.users.update(user)
+            AuditService(uow.audit).record(
+                actor,
+                AuditAction.ACCOUNT_ROLE_CHANGED,
+                EntityType.USER,
+                user.id,
+                {"as_manager": role == Role.MANAGER},
+            )
+            uow.commit()
+
+    def _other_account(
+        self, uow: UnitOfWork, actor: CurrentUser, user_id: UUID
+    ) -> tuple[User, list[UUID]]:
+        """The account and the ids of the active Managers, locked. A Manager never acts on
+        their own account. The lock comes before the read, so the account is read as it is
+        after any change another Manager has just committed."""
         if str(user_id) == actor.oid:
             raise own_account()
+        managers = uow.users.lock_active_managers()
         user = uow.users.get(user_id)
         if user is None:
             raise account_not_found()
-        return user
+        return user, managers
 
     # --- the check on every request ---
 
@@ -363,6 +407,12 @@ def _link_fits_user(uow: UnitOfWork, link: AccountToken, user: User) -> bool:
     # A setup link (no inviter) dies once a Manager is active, so a leaked setup code cannot
     # add a Manager after the real first one has finished.
     return user.invited_by is not None or not uow.users.has_active_manager()
+
+
+def _keep_one_manager(user: User, managers: list[UUID]) -> None:
+    """Raises LAST_MANAGER if `user` is an active Manager and no other one is active."""
+    if user.role == Role.MANAGER and user.status == "active" and managers == [user.id]:
+        raise last_manager()
 
 
 def _first_whole_second_after(changed: datetime) -> int:

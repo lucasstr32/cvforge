@@ -3,15 +3,16 @@
 Every test starts from empty account tables and commits for real. Emails are synthetic.
 """
 
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
-from reports_app.domain.entities import AccountToken, User
+from reports_app.domain.entities import AccountToken, Position, User
 from reports_app.persistence.uow import SqlUnitOfWork
 
 pytestmark = pytest.mark.integration
@@ -193,16 +194,105 @@ def test_an_expired_or_used_link_is_not_consumed(new_uow: NewUow) -> None:
         assert used is not None and used.used_at == NOW
 
 
-def test_the_app_role_cannot_delete_accounts_or_links(new_uow: NewUow, app_engine: Engine) -> None:
+def test_the_app_role_can_delete_an_account_and_its_links_go_with_it(
+    new_uow: NewUow, app_engine: Engine
+) -> None:
     user = add_user(new_uow, "ana@example.test")
     add_link(new_uow, user)
 
-    for statement in (
-        "DELETE FROM account_tokens WHERE user_id = :id",
-        "DELETE FROM users WHERE id = :id",
+    with new_uow() as uow:
+        assert uow.users.delete(user.id) is True
+        assert uow.users.delete(user.id) is False
+        uow.commit()
+
+    with app_engine.begin() as connection:
+        users = connection.execute(text("SELECT count(*) FROM users")).scalar()
+        links = connection.execute(text("SELECT count(*) FROM account_tokens")).scalar()
+    assert (users, links) == (0, 0)
+
+
+def test_the_app_role_still_cannot_delete_links_directly(
+    new_uow: NewUow, app_engine: Engine
+) -> None:
+    user = add_user(new_uow, "ana@example.test")
+    add_link(new_uow, user)
+    with (
+        pytest.raises((ProgrammingError, DBAPIError), match="permission denied"),
+        app_engine.begin() as connection,
     ):
-        with (
-            pytest.raises((ProgrammingError, DBAPIError), match="permission denied"),
-            app_engine.begin() as connection,
-        ):
-            connection.execute(text(statement), {"id": str(user.id)})
+        connection.execute(text("DELETE FROM account_tokens WHERE user_id = :id"), {"id": user.id})
+
+
+def test_an_account_that_invited_someone_can_be_deleted_and_the_invitee_keeps_the_value(
+    new_uow: NewUow,
+) -> None:
+    boss = add_user(new_uow, "boss@example.test", role="Manager", status="active")
+    ana = User(email="ana@example.test", role="Consultant", invited_by=boss.id)
+    with new_uow() as uow:
+        uow.users.add(ana)
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.users.delete(boss.id) is True
+        uow.commit()
+
+    with new_uow() as uow:
+        kept = uow.users.get(ana.id)
+        assert kept is not None
+        assert kept.invited_by == boss.id
+
+
+def test_active_managers_stay_locked_until_the_other_transaction_ends(new_uow: NewUow) -> None:
+    one = add_user(new_uow, "one@example.test", role="Manager", status="active")
+    two = add_user(new_uow, "two@example.test", role="Manager", status="active")
+    add_user(new_uow, "ana@example.test", status="active")
+    add_user(new_uow, "blocked@example.test", role="Manager", status="blocked")
+    second_result: list[list[UUID]] = []
+
+    def second_transaction() -> None:
+        with new_uow() as uow:
+            # So a broken lock fails the test instead of hanging it.
+            uow.users._session.execute(text("SET LOCAL lock_timeout = '10s'"))  # noqa: SLF001
+            second_result.append(uow.users.lock_active_managers())
+
+    with new_uow() as first:
+        assert sorted(first.users.lock_active_managers()) == sorted([one.id, two.id])
+        thread = threading.Thread(target=second_transaction)
+        thread.start()
+        thread.join(timeout=1.0)
+        assert thread.is_alive()  # still waiting for the lock
+        assert second_result == []
+
+        blocked = first.users.get(one.id)
+        assert blocked is not None
+        blocked.status = "blocked"
+        first.users.update(blocked)
+        first.commit()
+
+    thread.join(timeout=15.0)
+    assert not thread.is_alive()
+    assert second_result == [[two.id]]  # it saw the committed block, not the old rows
+
+
+def test_reassign_creator_changes_only_the_matching_positions(
+    new_uow: NewUow, migrated_schema: Engine
+) -> None:
+    with migrated_schema.begin() as connection:
+        connection.execute(text("TRUNCATE positions CASCADE"))
+    with new_uow() as uow:
+        for email in ("ana@example.test", "ana@example.test", "ben@example.test"):
+            uow.positions.add(
+                Position(job_title="Engineer", hiring_company="Acme", created_by_email=email)
+            )
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.positions.reassign_creator("ana@example.test", "boss@example.test") == 2
+        assert uow.positions.reassign_creator("nobody@example.test", "boss@example.test") == 0
+        uow.commit()
+
+    with migrated_schema.begin() as connection:
+        rows = connection.execute(
+            text("SELECT created_by_email, count(*) FROM positions GROUP BY 1 ORDER BY 1")
+        ).all()
+    assert [tuple(r) for r in rows] == [("ben@example.test", 1), ("boss@example.test", 2)]

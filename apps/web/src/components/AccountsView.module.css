@@ -50,3 +50,9 @@
   background: var(--failed-bg);
   color: var(--failed-fg);
 }
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

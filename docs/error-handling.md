@@ -92,7 +92,8 @@ The catalog is in `reports_app/errors.py`. Messages never contain document conte
 | `SETUP_CLOSED`            | "Setup is already done. Sign in, or ask a Manager for an invitation."                                                                  |
 | `SETUP_CODE_INVALID`      | "The setup code is not correct."                                                                                                       |
 | `ACCOUNT_NOT_FOUND`       | "We couldn't find that account. Reload the page."                                                                                      |
-| `OWN_ACCOUNT`             | "You can't block or unblock your own account."                                                                                         |
+| `OWN_ACCOUNT`             | "You can't change or delete your own account."                                                                                         |
+| `LAST_MANAGER`            | "There must always be one active Manager. Make someone else a Manager first."                                                          |
 
 ## Observability
 

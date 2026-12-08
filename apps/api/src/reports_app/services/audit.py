@@ -35,6 +35,8 @@ class AuditAction(StrEnum):
     ACCOUNT_BLOCKED = "account.blocked"
     ACCOUNT_UNBLOCKED = "account.unblocked"
     ACCOUNT_SIGNED_OUT = "account.signed_out"
+    ACCOUNT_DELETED = "account.deleted"
+    ACCOUNT_ROLE_CHANGED = "account.role_changed"
 
 
 class EntityType(StrEnum):

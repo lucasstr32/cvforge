@@ -20,14 +20,19 @@ const codeOf = (body: unknown): string | undefined =>
     ? (body as { code: string }).code
     : undefined;
 
-async function post(url: string, body?: object, fetchImpl: Fetch = fetch) {
+async function call(
+  method: "POST" | "DELETE",
+  url: string,
+  body: object | undefined,
+  fetchImpl: Fetch = fetch,
+) {
   try {
     const response = await fetchImpl(url, {
-      method: "POST",
+      method,
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (response.ok) return { ok: true } as const;
+    if (response.ok) return { ok: true as const, response };
     return {
       ok: false,
       code: codeOf(await response.json().catch(() => undefined)),
@@ -35,6 +40,11 @@ async function post(url: string, body?: object, fetchImpl: Fetch = fetch) {
   } catch {
     return { ok: false, code: undefined } as Failed;
   }
+}
+
+async function post(url: string, body?: object, fetchImpl?: Fetch) {
+  const result = await call("POST", url, body, fetchImpl);
+  return result.ok ? ({ ok: true } as const) : result;
 }
 
 export async function fetchAccounts(
@@ -59,3 +69,25 @@ export const setBlocked = (id: string, blocked: boolean, fetchImpl?: Fetch) =>
     undefined,
     fetchImpl,
   );
+
+export const setRole = (id: string, role: Role, fetchImpl?: Fetch) =>
+  post(`/api/accounts/${id}/role`, { role }, fetchImpl);
+
+export async function deleteAccount(
+  id: string,
+  fetchImpl?: Fetch,
+): Promise<{ ok: true; positionsReassigned: number } | Failed> {
+  const result = await call(
+    "DELETE",
+    `/api/accounts/${id}`,
+    undefined,
+    fetchImpl,
+  );
+  if (!result.ok) return result;
+  const body = await result.response.json().catch(() => undefined);
+  const count = body?.positions_reassigned;
+  return {
+    ok: true,
+    positionsReassigned: typeof count === "number" ? count : 0,
+  };
+}
