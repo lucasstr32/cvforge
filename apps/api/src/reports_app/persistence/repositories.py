@@ -1,0 +1,257 @@
+"""SQL repositories. They map between domain dataclasses and ORM rows and nothing else: no
+business rules, no commits (the unit of work commits).
+
+Mapping rule: a dataclass and its table share field names. On insert, a `None` field is left
+out so the column default applies (server timestamps, status defaults). On update every field
+is written, except `id` and `created_at`.
+"""
+
+from collections.abc import Sequence
+from dataclasses import asdict, fields, is_dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from reports_app.domain import entities
+from reports_app.persistence import models
+
+
+def _to_entity[E](entity_cls: type[E], row: Any) -> E:
+    return entity_cls(**{f.name: getattr(row, f.name) for f in fields(entity_cls)})  # type: ignore[arg-type]
+
+
+def _insert_values(entity: Any) -> dict[str, Any]:
+    # Not asdict(): it would copy the nested JSON values for nothing.
+    assert is_dataclass(entity)
+    values = {f.name: getattr(entity, f.name) for f in fields(entity)}
+    return {name: value for name, value in values.items() if value is not None}
+
+
+class _SqlRepository[E]:
+    """The mechanics every repository shares. Each subclass exposes only its own methods."""
+
+    row_cls: type[Any]
+    entity_cls: type[E]
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, entity: E) -> None:
+        self._session.add(self.row_cls(**_insert_values(entity)))
+        self._session.flush()
+
+    def get(self, id: UUID) -> E | None:
+        row = self._session.get(self.row_cls, id)
+        return None if row is None else _to_entity(self.entity_cls, row)
+
+    def update(self, entity: E) -> None:
+        row = self._session.get(self.row_cls, getattr(entity, "id"))  # noqa: B009
+        if row is None:
+            raise LookupError(f"{self.row_cls.__name__} to update was not found")
+        for name, value in asdict(entity).items():  # type: ignore[call-overload]
+            if name not in ("id", "created_at"):
+                setattr(row, name, value)
+        self._session.flush()
+
+
+class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
+    row_cls = models.TemplateVersion
+    entity_cls = entities.TemplateVersion
+
+    def get_active(self) -> entities.TemplateVersion | None:
+        row = self._session.scalars(
+            select(models.TemplateVersion).filter_by(is_active=True)
+        ).first()
+        return None if row is None else _to_entity(self.entity_cls, row)
+
+    def max_number(self) -> int:
+        highest = self._session.scalar(select(func.max(models.TemplateVersion.number)))
+        return highest or 0
+
+    def list_confirmed(self) -> list[entities.TemplateVersion]:
+        rows = self._session.scalars(
+            select(models.TemplateVersion)
+            .filter_by(status="confirmed")
+            .order_by(models.TemplateVersion.number.desc())
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+
+class SqlPositionRepository(_SqlRepository[entities.Position]):
+    row_cls = models.Position
+    entity_cls = entities.Position
+
+    def list(self) -> list[entities.PositionSummary]:
+        rows = self._session.scalars(
+            select(models.Position).order_by(models.Position.created_at.desc())
+        )
+        return [_to_entity(entities.PositionSummary, row) for row in rows]
+
+    def delete(self, id: UUID) -> bool:
+        # A SQL DELETE, so the database cascades to candidates, CVs and reports.
+        result = self._session.execute(delete(models.Position).where(models.Position.id == id))
+        return result.rowcount == 1  # type: ignore[attr-defined, no-any-return]
+
+
+class SqlCandidateRepository(_SqlRepository[entities.Candidate]):
+    row_cls = models.Candidate
+    entity_cls = entities.Candidate
+
+    def list_for_position(self, position_id: UUID) -> list[entities.Candidate]:
+        rows = self._session.scalars(
+            select(models.Candidate)
+            .where(models.Candidate.position_id == position_id)
+            .order_by(models.Candidate.created_at)
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+    def delete(self, id: UUID) -> bool:
+        # A SQL DELETE, so the database cascades to CVs and reports.
+        result = self._session.execute(delete(models.Candidate).where(models.Candidate.id == id))
+        return result.rowcount == 1  # type: ignore[attr-defined, no-any-return]
+
+
+class SqlCvDocumentRepository(_SqlRepository[entities.CvDocument]):
+    row_cls = models.CvDocument
+    entity_cls = entities.CvDocument
+
+    def get_current(self, candidate_id: UUID) -> entities.CvDocument | None:
+        row = self._session.scalars(
+            select(models.CvDocument).filter_by(candidate_id=candidate_id, is_current=True)
+        ).first()
+        return None if row is None else _to_entity(self.entity_cls, row)
+
+    def list_for_candidate(self, candidate_id: UUID) -> list[entities.CvDocument]:
+        rows = self._session.scalars(
+            select(models.CvDocument).where(models.CvDocument.candidate_id == candidate_id)
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+    def list_current_for_position(self, position_id: UUID) -> list[entities.CvDocument]:
+        rows = self._session.scalars(
+            select(models.CvDocument)
+            .join(models.Candidate, models.CvDocument.candidate_id == models.Candidate.id)
+            .where(models.Candidate.position_id == position_id, models.CvDocument.is_current)
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+
+class SqlReportRepository(_SqlRepository[entities.Report]):
+    row_cls = models.Report
+    entity_cls = entities.Report
+
+    def list_for_position(self, position_id: UUID) -> list[entities.Report]:
+        rows = self._session.scalars(
+            select(models.Report)
+            .join(models.Candidate, models.Report.candidate_id == models.Candidate.id)
+            .where(models.Candidate.position_id == position_id)
+            .order_by(models.Report.created_at)
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+    def list_for_candidate(self, candidate_id: UUID) -> list[entities.Report]:
+        rows = self._session.scalars(
+            select(models.Report)
+            .where(models.Report.candidate_id == candidate_id)
+            .order_by(models.Report.created_at)
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+    def transition(
+        self, id: UUID, from_statuses: Sequence[str], to: str, error_code: str | None
+    ) -> bool:
+        result = self._session.execute(
+            update(models.Report)
+            .where(models.Report.id == id, models.Report.status.in_(from_statuses))
+            .values(status=to, error_code=error_code)
+        )
+        return bool(result.rowcount == 1)  # type: ignore[attr-defined]
+
+
+MAX_LISTED_USERS = 500  # a small firm: no paging
+
+
+class SqlUserRepository(_SqlRepository[entities.User]):
+    row_cls = models.User
+    entity_cls = entities.User
+
+    def get_by_email(self, email: str) -> entities.User | None:
+        row = self._session.scalars(select(models.User).filter_by(email=email)).first()
+        return None if row is None else _to_entity(self.entity_cls, row)
+
+    def list_all(self) -> list[entities.User]:
+        rows = self._session.scalars(
+            select(models.User)
+            .order_by(models.User.created_at, models.User.id)
+            .limit(MAX_LISTED_USERS)
+        )
+        return [_to_entity(self.entity_cls, row) for row in rows]
+
+    def has_active_manager(self) -> bool:
+        query = select(models.User.id).filter_by(role="Manager", status="active").limit(1)
+        return self._session.scalar(query) is not None
+
+
+class SqlAccountTokenRepository(_SqlRepository[entities.AccountToken]):
+    row_cls = models.AccountToken
+    entity_cls = entities.AccountToken
+
+    def get_by_hash(self, token_hash: bytes) -> entities.AccountToken | None:
+        row = self._session.scalars(
+            select(models.AccountToken).filter_by(token_hash=token_hash)
+        ).first()
+        return None if row is None else _to_entity(self.entity_cls, row)
+
+    def end_open_links(self, user_id: UUID, at: datetime) -> int:
+        result = self._session.execute(
+            update(models.AccountToken)
+            .where(models.AccountToken.user_id == user_id, models.AccountToken.used_at.is_(None))
+            .values(used_at=at)
+        )
+        return result.rowcount  # type: ignore[attr-defined, no-any-return]
+
+    def consume(self, id: UUID, at: datetime) -> bool:
+        # One statement checks and marks the link. If another transaction used it first, this
+        # one waits for that row lock, re-checks the WHERE on the new row and changes nothing.
+        result = self._session.execute(
+            update(models.AccountToken)
+            .where(
+                models.AccountToken.id == id,
+                models.AccountToken.used_at.is_(None),
+                models.AccountToken.expires_at > at,
+            )
+            .values(used_at=at)
+        )
+        return result.rowcount == 1  # type: ignore[attr-defined, no-any-return]
+
+
+class SqlJobRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add_if_new(self, job: entities.Job) -> bool:
+        statement = (
+            pg_insert(models.Job)
+            .values(**_insert_values(job))
+            .on_conflict_do_nothing(index_elements=["idempotency_key"])
+            .returning(models.Job.id)
+        )
+        # A row comes back only if the insert happened, not when the key already existed.
+        return self._session.execute(statement).first() is not None
+
+    def get(self, id: UUID) -> entities.Job | None:
+        row = self._session.get(models.Job, id)
+        return None if row is None else _to_entity(entities.Job, row)
+
+
+class SqlAuditRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, event: entities.AuditEvent) -> None:
+        self._session.add(models.AuditEvent(**_insert_values(event)))
+        self._session.flush()

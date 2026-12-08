@@ -1,0 +1,53 @@
+# Local Postgres for development and integration tests. Never used in the cloud.
+# Passwords come from the environment (the git-ignored .env, loaded by scripts/run-local.sh); none is written here.
+# The init script runs only when the data volume is empty. To reset: `docker compose down -v`.
+services:
+  db:
+    image: postgres:16
+    environment:
+      # The superuser exists only inside this container and only for the init script.
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set DB_ADMIN_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      DB_MIGRATIONS_PASSWORD: ${DB_MIGRATIONS_PASSWORD:?set DB_MIGRATIONS_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432" # loopback only
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The two app images, to check the Dockerfiles locally: `docker compose --profile app up --build`.
+  # They are not part of the plain `docker compose up`, which stays the database alone.
+  api:
+    profiles: ["app"]
+    build:
+      context: apps/api
+      args:
+        GIT_SHA: local
+    environment:
+      AUTH_MODE: dev
+      ENV: local
+      AUTH_DEV_SECRET: ${AUTH_DEV_SECRET:?set AUTH_DEV_SECRET}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        GIT_SHA: local
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  db-data:
