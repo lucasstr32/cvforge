@@ -4,7 +4,7 @@
 param location string
 param namePrefix string
 
-var postgresZoneName = 'privatelink.postgres.database.azure.' // standard Postgres privatelink zone name, set by hand (docs/deployment.md)
+var postgresZoneName = 'privatelink.postgres.database.azure.com' // standard Postgres privatelink zone name, set by hand (docs/deployment.md)
 var blobZoneName = 'privatelink.blob.${environment().suffixes.storage}'
 
 // The subnets are declared inline: separate subnet resources can race with each other on update.
