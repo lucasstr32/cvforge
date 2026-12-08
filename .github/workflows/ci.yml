@@ -45,6 +45,57 @@ jobs:
       - name: Test the smoke script
         run: bash tests/smoke/test_smoke.sh
 
+  integration:
+    name: Integration tests and migrations
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    # Throwaway credentials for a database that lives only as long as this job.
+    env:
+      DB_PASSWORD: ci-app
+      DB_MIGRATIONS_PASSWORD: ci-migrator
+      DATABASE_MIGRATIONS_URL: postgresql+psycopg://reports_migrator@localhost:5432/reports_test
+      TEST_DATABASE_URL: postgresql+psycopg://reports_app@localhost:5432/reports_test
+      TEST_DATABASE_MIGRATIONS_URL: postgresql+psycopg://reports_migrator@localhost:5432/reports_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install API dependencies
+        run: uv sync --frozen
+        working-directory: apps/api
+
+      # The same script as local compose, run here because the service starts before checkout.
+      - name: Create the roles and databases
+        run: bash docker/postgres/init-roles.sh
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci-admin
+
+      - name: Migrate up, down to base and up again
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+        working-directory: apps/api
+
+      - name: Run the integration tests
+        run: uv run pytest -m integration tests/integration
+        working-directory: apps/api
+
   images:
     name: Build the images
     runs-on: ubuntu-latest

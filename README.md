@@ -71,6 +71,7 @@ Needs Docker with Compose v2, Node 22, Python 3.12+ and `uv`.
 
 - **1,700+ automated tests** across the core library, API and web app, including byte-level document fidelity checks.
 - Lint, strict type checks, architecture boundary checks, image builds and secret scanning in CI.
+- Integration tests and a migration round trip against a real Postgres in CI.
 
 ```bash
 npm run lint && npm run typecheck && npm run test:unit
@@ -84,7 +85,6 @@ npm run lint && npm run typecheck && npm run test:unit
 
 - Template analysis can fail on some designs and succeed on a retry; a multi-round analysis with a reviewer pass is next.
 - Postgres and Storage use public endpoints behind Entra authentication; private networking is next.
-- Integration and migration tests are not yet in CI.
 - One worker and an in-memory token budget: scaling out needs a shared limiter.
 
 ## About
