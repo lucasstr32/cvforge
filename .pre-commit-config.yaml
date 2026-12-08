@@ -1,0 +1,37 @@
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: check-ignores
+        name: check .gitignore rules
+        entry: bash scripts/check_ignores.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: check-env-template
+        name: check .env.tpl holds names only
+        entry: bash scripts/check_env_tpl.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --project apps/api ruff check --fix
+        language: system
+        types: [python]
+        files: ^apps/api/
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --project apps/api ruff format
+        language: system
+        types: [python]
+        files: ^apps/api/
+      - id: prettier
+        name: prettier
+        entry: npx --no-install prettier --write --ignore-unknown
+        language: system
+        files: ^(apps/web/|package\.json$)
+        exclude: ^apps/web/(public/|package-lock\.json$)

@@ -1,0 +1,8 @@
+# Used by the web image, whose build context is the repository root. Send only what it needs.
+*
+!package.json
+!package-lock.json
+!apps/web
+apps/web/node_modules
+apps/web/.next
+**/.env*

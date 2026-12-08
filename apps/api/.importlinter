@@ -1,0 +1,17 @@
+[importlinter]
+root_packages =
+    reports_core
+    reports_app
+include_external_packages = True
+
+[importlinter:contract:core-is-pure]
+name = reports_core must not import reports_app, FastAPI, SQLAlchemy or Azure SDKs
+type = forbidden
+source_modules =
+    reports_core
+forbidden_modules =
+    reports_app
+    fastapi
+    jwt
+    sqlalchemy
+    azure

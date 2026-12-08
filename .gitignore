@@ -1,0 +1,129 @@
+# Secrets (Azure OpenAI key, etc.)
+.env
+.env.*
+*.env
+.envrc
+!.env.tpl
+*.pem
+*.key
+*.pfx
+.npmrc
+.netrc
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Local tooling and shell/editor dotfiles (not project files)
+/.bash_profile
+/.bashrc
+/.profile
+/.zprofile
+/.zshrc
+/.gitconfig
+/.ripgreprc
+.mcp.json
+/.idea/
+/.vscode/
+/apps/**/.claude/
+/.claude/projects/
+/.claude/agents/
+/.claude/commands/
+/.claude/hooks/
+/.claude/launch.json
+/.claude/loop.md
+/.claude/output-styles/
+/.claude/routines/
+/.claude/scheduled_tasks.json
+/.claude/skills/
+/.claude/workflows/
+
+# Local reference data (real templates and CVs = confidential / personal data)
+reference-material/
+reference-material.zip
+cvs/
+cvs.zip
+fixtures/private/
+
+# Candidate documents and Word templates (personal data, real templates).
+# The bracket patterns match any letter case (CV.PDF, cv.Docx).
+*.[pP][dD][fF]
+*.[dD][oO][cC]
+*.[dD][oO][cC][xXmM]
+*.[dD][oO][tT]
+*.[dD][oO][tT][xXmM]
+*.[oO][dD][tT]
+*.[rR][tT][fF]
+*.[pP][aA][gG][eE][sS]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+# Word and LibreOffice temporary files (they contain the document name)
+~$*
+.~lock.*
+
+# Exceptions: synthetic fixtures (no real personal data) and documentation
+# (markdown and diagram files only; a CV dropped in docs/ stays ignored).
+!/fixtures/synthetic/**
+!/docs/**/*.md
+!/docs/**/*.svg
+!/docs/**/*.mmd
+!/docs/**/*.drawio
+!/docs/**/*.png
+
+# Ignored even under the exceptions above (these rules must stay after them)
+/fixtures/synthetic/**/.env*
+*.env
+*.pem
+*.key
+*.pfx
+.npmrc
+.mcp.json
+~$*
+.~lock.*
+*.[zZ][iI][pP]
+*.7[zZ]
+*.[rR][aA][rR]
+*.[tT][aA][rR]
+*.[gG][zZ]
+*.[tT][gG][zZ]
+
+# Runtime data: uploaded CVs, templates, generated reports, local DB
+/uploads/
+/storage/
+/data/
+/output/
+/generated/
+/reports/
+/apps/api/uploads/
+/apps/api/storage/
+/apps/api/data/
+/apps/api/output/
+/apps/api/generated/
+/apps/api/reports/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+build/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+htmlcov/
+.coverage
+*.log
+.DS_Store
+
+# Azure / deployment local state
+.azure/
+*.publish
+local.settings.json

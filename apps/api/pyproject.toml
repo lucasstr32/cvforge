@@ -1,0 +1,72 @@
+[project]
+name = "reports-api"
+version = "0.1.0"
+description = "CV-to-report generator: pure core library and FastAPI app."
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "azure-identity>=1.27.0",
+    "azure-storage-blob>=12.31.1",
+    "fastapi>=0.163.0",
+    "lxml>=6.1.3",
+    "openai>=3,<4",
+    "pillow>=13.0.0",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.3",
+    "pyjwt[crypto]>=2.15.1",
+    "pypdfium2>=5.15.2",
+    "python-multipart>=0.0.33",
+    "sqlalchemy>=2",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "import-linter>=2.0",
+    "lxml-stubs>=0.5.1",
+    "mypy>=1.10",
+    "playwright>=1.65.2",
+    "pypdf>=7.1.0",
+    "pytest>=8.0",
+    "python-docx>=1.2.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reports_core", "src/reports_app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not integration and not live and not reference and not e2e'"
+markers = [
+    "integration: needs the test database; run only with an explicit -m integration (skipped by default)",
+    "live: calls the real model; run by the developer only (skipped by default)",
+    "reference: runs against reference templates (skipped by default)",
+    "e2e: drives the running local stack in a browser; run only with an explicit -m e2e (skipped by default)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["reports_core", "reports_app"]
+
+[[tool.mypy.overrides]]
+module = "reports_core.*"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true

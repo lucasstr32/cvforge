@@ -1,0 +1,21 @@
+{
+  "name": "cvforge",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "lint": "npm run lint:web && npm run lint:api && npm run format:check",
+    "lint:web": "npm run lint --workspace apps/web",
+    "lint:api": "cd apps/api && uv run ruff check src tests && uv run ruff format --check src tests && uv run lint-imports",
+    "typecheck": "npm run typecheck --workspace apps/web && cd apps/api && uv run mypy",
+    "test:unit": "npm run test --workspace apps/web && cd apps/api && uv run pytest tests/unit",
+    "test:e2e": "cd apps/api && uv run --env-file ../../.env pytest -m e2e tests/e2e",
+    "test:live": "cd apps/api && uv run --env-file ../../.env pytest -m live --tb=short; code=$?; [ $code -eq 5 ] && exit 0 || exit $code",
+    "format": "prettier --write apps/web package.json && cd apps/api && uv run ruff format src tests",
+    "format:check": "prettier --check apps/web package.json"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2"
+  }
+}

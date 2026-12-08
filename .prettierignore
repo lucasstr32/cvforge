@@ -1,0 +1,8 @@
+node_modules
+.next
+out
+build
+package-lock.json
+apps/web/public
+apps/web/next-env.d.ts
+apps/web/README.md
