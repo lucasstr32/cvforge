@@ -187,3 +187,128 @@ def test_a_successful_call_logs_its_token_use_and_nothing_else(
     assert record.tokens == 15  # type: ignore[attr-defined]
     assert record.duration_ms >= 0  # type: ignore[attr-defined]
     assert "Ana" not in caplog.text
+
+
+# --- counted input ---------------------------------------------------------
+
+
+class RecordingBudget:
+    """Remembers what was reserved; never waits."""
+
+    def __init__(self, limit: int = 100_000) -> None:
+        self._real = TokenBudget(limit)
+        self.estimates: list[int] = []
+
+    def acquire(self, estimate: int) -> Any:
+        self.estimates.append(estimate)
+        return self._real.acquire(estimate)
+
+    def reconcile(self, *args: Any, **kwargs: Any) -> None:
+        self._real.reconcile(*args, **kwargs)
+
+
+class Counter:
+    def __init__(self, value: int = 0, error: Exception | None = None) -> None:
+        self.value = value
+        self.error = error
+        self.calls: list[tuple[str, list[Any]]] = []
+
+    def __call__(self, instructions: str, inputs: list[Any]) -> int:
+        self.calls.append((instructions, inputs))
+        if self.error is not None:
+            raise self.error
+        return self.value
+
+
+def counted_gateway(
+    inner: Any, counter: Counter, budget: RecordingBudget | None = None
+) -> tuple[ResilientGateway, RecordingBudget]:
+    budget = budget or RecordingBudget()
+    gateway = ResilientGateway(
+        inner,
+        budget,
+        RetryPolicy(),
+        sleep=lambda _: None,
+        count_input=counter,  # type: ignore[arg-type]
+    )
+    return gateway, budget
+
+
+def test_the_reservation_uses_the_counted_input_plus_schema_and_output() -> None:
+    gateway, budget = counted_gateway(StubGateway(), Counter(1_000))
+
+    gateway.structured(**REQUEST)
+
+    assert budget.estimates == [1_000 + 1 + 400]  # schema "{}" is 1 token, output is 400
+
+
+def test_the_counter_gets_the_instructions_and_the_inputs() -> None:
+    counter = Counter(10)
+    gateway, _ = counted_gateway(StubGateway(), counter)
+
+    gateway.structured(**REQUEST)
+
+    assert counter.calls == [("x", REQUEST["inputs"])]
+
+
+def test_a_counter_that_fails_falls_back_to_the_local_estimate_and_logs_no_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    inner = StubGateway()
+    counter = Counter(error=RuntimeError("SECRET-MARKER from the provider"))
+    gateway, budget = counted_gateway(inner, counter)
+
+    with caplog.at_level(logging.INFO):
+        result = gateway.structured(**REQUEST)
+
+    assert result is RESULT
+    assert inner.calls == 1
+    assert budget.estimates == [403]  # the local estimate
+    records = [r for r in caplog.records if getattr(r, "event", None) == "token_count_fallback"]
+    assert len(records) == 1
+    assert records[0].error_type == "RuntimeError"  # type: ignore[attr-defined]
+    assert "SECRET-MARKER" not in caplog.text
+    assert all("SECRET-MARKER" not in str(vars(r)) for r in caplog.records)
+
+
+def test_the_counter_runs_once_even_when_the_call_is_retried() -> None:
+    class FlakyOnce:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def structured(self, **_: Any) -> LlmResult:
+            self.calls += 1
+            if self.calls == 1:
+                raise busy(429)
+            return RESULT
+
+    inner = FlakyOnce()
+    counter = Counter(1_000)
+    gateway, budget = counted_gateway(inner, counter)
+
+    gateway.structured(**REQUEST)
+
+    assert inner.calls == 2
+    assert len(counter.calls) == 1
+    assert budget.estimates == [1_401, 1_401]
+
+
+def test_a_counted_input_over_the_budget_is_too_large_and_never_sent() -> None:
+    inner = StubGateway()
+    # Locally this request is 403 tokens and would fit; the provider counts 5,000.
+    gateway, _ = counted_gateway(inner, Counter(5_000), RecordingBudget(limit=1_000))
+
+    with pytest.raises(LlmError) as error:
+        gateway.structured(**REQUEST)
+
+    assert error.value.code == "TOO_LARGE"
+    assert inner.calls == 0
+
+
+def test_without_a_counter_the_local_estimate_is_used() -> None:
+    budget = RecordingBudget()
+    gateway = ResilientGateway(StubGateway(), budget, RetryPolicy())  # type: ignore[arg-type]
+
+    gateway.structured(**REQUEST)
+
+    assert budget.estimates == [403]

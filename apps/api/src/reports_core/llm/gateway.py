@@ -9,6 +9,7 @@ from typing import Any
 from reports_core.llm.azure_client import AzureLlmClient
 from reports_core.llm.config import DEFAULT_CASSETTE_DIR, LlmSettings
 from reports_core.llm.errors import LlmError
+from reports_core.llm.gemini_client import GeminiLlmClient
 from reports_core.llm.replay import RecordingLlmClient, ReplayLlmClient
 from reports_core.llm.retry import RetryPolicy
 from reports_core.llm.token_budget import TokenBudget, estimate_tokens
@@ -24,11 +25,13 @@ class ResilientGateway:
         budget: TokenBudget,
         policy: RetryPolicy,
         sleep: Callable[[float], None] = time.sleep,
+        count_input: Callable[[str, list[InputPart]], int] | None = None,
     ) -> None:
         self._inner = inner
         self._budget = budget
         self._policy = policy
         self._sleep = sleep
+        self._count_input = count_input
 
     def structured(
         self,
@@ -40,7 +43,8 @@ class ResilientGateway:
         max_output_tokens: int,
         reasoning_effort: ReasoningEffort | None = None,
     ) -> LlmResult:
-        estimate = estimate_tokens(instructions, inputs, schema, max_output_tokens)
+        counted = self._count(instructions, inputs)  # once: a retry sends the same request
+        estimate = estimate_tokens(instructions, inputs, schema, max_output_tokens, counted)
         attempt = 0
         while True:
             reservation = self._budget.acquire(estimate)  # raises TOO_LARGE before any call
@@ -79,10 +83,26 @@ class ResilientGateway:
             )
             return result
 
+    def _count(self, instructions: str, inputs: list[InputPart]) -> int | None:
+        """The provider's own count of the input, or None to use the local estimate."""
+        if self._count_input is None:
+            return None
+        try:
+            return self._count_input(instructions, inputs)
+        except Exception as error:
+            # The class name only: the message of a provider error can echo the request.
+            logger.warning(
+                "token_count_fallback",
+                extra={"event": "token_count_fallback", "error_type": type(error).__name__},
+            )
+            return None
+
 
 def make_gateway(settings: LlmSettings) -> LlmGateway:
-    """Replay unless `LLM_MODE` is `live` or `record`. Both refuse to start without an endpoint,
-    a deployment and a key, so a half-configured run fails here and not on the first call.
+    """Replay unless `LLM_MODE` is `live` or `record`. Both refuse to start without the provider's
+    settings and a key: for Azure an endpoint and a deployment, for Gemini (`LLM_PROVIDER=gemini`)
+    a model. A half-configured run fails here and not on the first call. Gemini also gets the
+    provider's own token count, so the budget uses it instead of the local estimate.
     `record` is live plus saving every answer as a cassette, and it needs an explicit cassette
     folder: `LLM_MODE=record` left in an env file must not quietly save an app or real-CV run
     into the committable synthetic folder."""
@@ -91,16 +111,29 @@ def make_gateway(settings: LlmSettings) -> LlmGateway:
         return ReplayLlmClient(settings.cassette_dir or Path(DEFAULT_CASSETTE_DIR))
     if settings.mode == "record" and settings.cassette_dir is None:
         raise ValueError("LLM_MODE=record needs an explicit cassette folder (LLM_CASSETTE_DIR)")
-    if not settings.endpoint or not settings.deployment:
-        raise ValueError(
-            f"LLM_MODE={settings.mode} needs AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_DEPLOYMENT"
+    client: LlmGateway
+    count_input: Callable[[str, list[InputPart]], int] | None = None
+    if settings.provider == "gemini":
+        if not settings.gemini_model:
+            raise ValueError(f"LLM_MODE={settings.mode} with Gemini needs GEMINI_MODEL")
+        gemini = GeminiLlmClient(
+            model=settings.gemini_model, reasoning_effort=settings.reasoning_effort
         )
-    client = AzureLlmClient(
-        endpoint=settings.endpoint,
-        deployment=settings.deployment,
-        reasoning_effort=settings.reasoning_effort,
+        client = gemini
+        count_input = gemini.count_input_tokens
+    else:
+        if not settings.endpoint or not settings.deployment:
+            raise ValueError(
+                f"LLM_MODE={settings.mode} needs AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_DEPLOYMENT"
+            )
+        client = AzureLlmClient(
+            endpoint=settings.endpoint,
+            deployment=settings.deployment,
+            reasoning_effort=settings.reasoning_effort,
+        )
+    live = ResilientGateway(
+        client, TokenBudget(settings.tpm_budget), RetryPolicy(), count_input=count_input
     )
-    live = ResilientGateway(client, TokenBudget(settings.tpm_budget), RetryPolicy())
     if settings.mode == "record" and settings.cassette_dir is not None:
         return RecordingLlmClient(live, settings.cassette_dir)
     return live

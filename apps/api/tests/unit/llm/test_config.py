@@ -81,3 +81,39 @@ def test_an_unknown_reasoning_effort_is_an_error(value: str) -> None:
 
 def test_none_is_a_valid_reasoning_effort() -> None:
     assert LlmSettings.from_env({"LLM_REASONING_EFFORT": "none"}).reasoning_effort == "none"
+
+
+def test_the_provider_defaults_to_azure_and_can_be_gemini() -> None:
+    assert LlmSettings.from_env({}).provider == "azure"
+    assert LlmSettings.from_env({"LLM_PROVIDER": ""}).provider == "azure"
+    assert LlmSettings.from_env({"LLM_PROVIDER": "gemini"}).provider == "gemini"
+    assert LlmSettings.from_env({"LLM_PROVIDER": "azure"}).provider == "azure"
+
+
+@pytest.mark.parametrize("value", ["openai", "Gemini", "1"])
+def test_an_unknown_provider_is_an_error(value: str) -> None:
+    with pytest.raises(ValueError, match="LLM_PROVIDER"):
+        LlmSettings.from_env({"LLM_PROVIDER": value})
+
+
+def test_the_gemini_model_is_read_and_empty_means_not_set() -> None:
+    assert LlmSettings.from_env({}).gemini_model is None
+    assert LlmSettings.from_env({"GEMINI_MODEL": ""}).gemini_model is None
+    assert LlmSettings.from_env({"GEMINI_MODEL": "gemini-3-flash"}).gemini_model == "gemini-3-flash"
+
+
+def test_max_output_tokens_is_optional_and_a_whole_number_above_zero() -> None:
+    assert LlmSettings.from_env({}).max_output_tokens is None
+    assert LlmSettings.from_env({"LLM_MAX_OUTPUT_TOKENS": ""}).max_output_tokens is None
+    assert LlmSettings.from_env({"LLM_MAX_OUTPUT_TOKENS": "2000"}).max_output_tokens == 2_000
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-5", "1.5"])
+def test_a_bad_max_output_tokens_is_an_error(value: str) -> None:
+    with pytest.raises(ValueError, match="LLM_MAX_OUTPUT_TOKENS"):
+        LlmSettings.from_env({"LLM_MAX_OUTPUT_TOKENS": value})
+
+
+def test_the_api_key_is_not_part_of_the_settings() -> None:
+    settings = LlmSettings.from_env({"GEMINI_API_KEY": "k", "AZURE_OPENAI_API_KEY": "k"})
+    assert "k" not in {str(v) for v in vars(settings).values()}

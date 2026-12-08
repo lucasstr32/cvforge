@@ -105,4 +105,6 @@ fixtures/synthetic/        invented templates, CVs and recorded model answers
 infra/                     Bicep
 ```
 
+The model is reached through one gateway protocol with two single-call clients, Azure OpenAI and Gemini, chosen by `LLM_PROVIDER`. The resilient gateway applies the token budget and the retries for both, and with Gemini the budget uses the provider's token count.
+
 Route handlers hold no business logic: they apply the role guard, call one service and map the result. Services receive their dependencies through constructors, so tests swap in fakes.

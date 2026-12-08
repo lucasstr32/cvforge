@@ -6,21 +6,24 @@ import pytest
 from docx import Document
 
 from reports_core.llm.errors import LlmError
+from reports_core.llm.limits import CallLimits
 from reports_core.llm.strict_schema import to_strict
 from reports_core.llm.token_budget import estimate_tokens, text_tokens
 from reports_core.llm.types import InputPart, LlmResult, TextPart, Usage
 from reports_core.template.analyzer import (
-    MAX_OUTPUT_TOKENS,
-    RETRY_TOKEN_LIMIT,
-    TOKEN_LIMIT,
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    RETRY_MARGIN,
     TemplateAnalysisFailed,
     TemplateTooLarge,
     analyze_template,
     classify,
 )
-from reports_core.template.outline import Block, Outline, Run
+from reports_core.template.outline import Block, Outline, Run, to_prompt_text
 from reports_core.template.prompts import INSTRUCTIONS
 from reports_core.template.template_map import TemplateMap
+
+RETRY_TOKEN_LIMIT = CallLimits().request_tokens  # the Azure budget
+FIRST_CALL_LIMIT = RETRY_TOKEN_LIMIT - RETRY_MARGIN
 
 OUTLINE = Outline(
     blocks=[
@@ -255,9 +258,10 @@ def test_the_prompt_fits_the_budget():
     schema = to_strict(TemplateMap.model_json_schema())
     assert text_tokens(INSTRUCTIONS) <= 1_700
     assert (
-        estimate_tokens(INSTRUCTIONS, [], schema, MAX_OUTPUT_TOKENS) <= TOKEN_LIMIT - 900
+        estimate_tokens(INSTRUCTIONS, [], schema, DEFAULT_MAX_OUTPUT_TOKENS)
+        <= FIRST_CALL_LIMIT - 900
     )  # leaves about 1k tokens for the outline
-    assert RETRY_TOKEN_LIMIT - TOKEN_LIMIT == 300
+    assert RETRY_TOKEN_LIMIT - FIRST_CALL_LIMIT == 300
 
 
 def test_the_prompt_says_where_the_job_title_is_even_as_an_example_value():
@@ -307,7 +311,7 @@ def test_the_error_part_is_cut_to_the_room_left_in_the_retry_budget():
         INSTRUCTIONS,
         [TextPart(first[0])],
         to_strict(TemplateMap.model_json_schema()),
-        MAX_OUTPUT_TOKENS,
+        DEFAULT_MAX_OUTPUT_TOKENS,
     )
     assert outline_tokens + text_tokens(retry[1]) <= RETRY_TOKEN_LIMIT
 
@@ -324,3 +328,69 @@ def test_model_warnings_are_cleaned_and_capped():
 
 def test_the_prompt_says_a_list_row_needs_two_slots():
     assert "XXXX<tab>" in INSTRUCTIONS and "TWO slots" in INSTRUCTIONS
+
+
+BIG = 100_000  # a request limit no test outline reaches
+
+
+def _big_outline() -> Outline:
+    return Outline(blocks=[Block("b0", "document", "/0", [Run("x" * 30_000)], [])])
+
+
+def _first_estimate(outline: Outline) -> int:
+    schema = to_strict(TemplateMap.model_json_schema())
+    part = TextPart(f"<template_outline>\n{to_prompt_text(outline)}\n</template_outline>")
+    return estimate_tokens(INSTRUCTIONS, [part], schema, DEFAULT_MAX_OUTPUT_TOKENS)
+
+
+def test_a_bigger_request_limit_lets_through_an_outline_the_default_rejects():
+    with pytest.raises(TemplateTooLarge):
+        classify(_big_outline(), ScriptedGateway(), CallLimits())
+    # The map does not describe this outline, so it fails validation, but the call was made.
+    gateway = ScriptedGateway(_map(), _map())
+    with pytest.raises(TemplateAnalysisFailed):
+        classify(_big_outline(), gateway, CallLimits(request_tokens=BIG))
+    assert len(gateway.calls) == 2
+
+
+def test_the_first_call_limit_is_the_request_limit_less_the_margin():
+    fixed = _first_estimate(OUTLINE)
+    # A limit that leaves exactly the margin above the estimate passes; one token less fails.
+    classify(OUTLINE, ScriptedGateway(_map()), CallLimits(request_tokens=fixed + RETRY_MARGIN))
+    with pytest.raises(TemplateTooLarge):
+        classify(OUTLINE, ScriptedGateway(), CallLimits(request_tokens=fixed + RETRY_MARGIN - 1))
+
+
+def test_the_default_limits_ask_for_the_usual_output_size():
+    gateway = ScriptedGateway(_map())
+    classify(OUTLINE, gateway)
+    assert gateway.calls[0]["max_output_tokens"] == 3_800
+
+
+def test_a_max_output_override_reaches_the_gateway():
+    gateway = ScriptedGateway(_map())
+    classify(OUTLINE, gateway, CallLimits(BIG, max_output_tokens=20_000))
+    assert gateway.calls[0]["max_output_tokens"] == 20_000
+
+
+def test_a_max_output_override_counts_against_the_request_limit():
+    limit = _first_estimate(OUTLINE) + RETRY_MARGIN
+    with pytest.raises(TemplateTooLarge):
+        classify(OUTLINE, ScriptedGateway(), CallLimits(limit, max_output_tokens=5_000))
+
+
+def test_analyze_template_passes_the_limits_on():
+    gateway = ScriptedGateway(_map())
+    analyze_template(_docx(), gateway, CallLimits(BIG, max_output_tokens=12_345))
+    assert gateway.calls[0]["max_output_tokens"] == 12_345
+
+
+def test_the_retry_error_part_is_cut_to_the_room_of_a_smaller_limit():
+    many = [{"id": f"b{i}", "role": "line", "slots": [], "applies_to": None} for i in range(2, 500)]
+    bad = _map(blocks=[*_map()["blocks"], *many])
+    gateway = ScriptedGateway(bad, _map())
+    limits = CallLimits(request_tokens=_first_estimate(OUTLINE) + 400)  # room for ~380 tokens
+    classify(OUTLINE, gateway, limits)
+    first, retry = (_texts(call) for call in gateway.calls)
+    assert _first_estimate(OUTLINE) + text_tokens(retry[1]) <= limits.request_tokens
+    assert text_tokens(retry[1]) < 2_400 // 3  # cut well below the default cap

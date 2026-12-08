@@ -22,10 +22,19 @@ def estimate_tokens(
     inputs: Sequence[InputPart],
     schema: dict[str, object],
     max_output_tokens: int,
+    counted_input: int | None = None,
 ) -> int:
-    """A character heuristic, not tiktoken: tiktoken downloads data and tests stay offline."""
-    total = text_tokens(instructions) + max_output_tokens
+    """A character heuristic, not tiktoken: tiktoken downloads data and tests stay offline.
+
+    `counted_input` is a count of the instructions and inputs made by the provider. It replaces
+    their local estimate; the schema and the output budget are still added, because that count
+    does not include the schema.
+    """
+    total = max_output_tokens
     total += text_tokens(json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
+    if counted_input is not None:
+        return total + counted_input
+    total += text_tokens(instructions)
     for part in inputs:
         total += TOKENS_PER_PNG if isinstance(part, ImagePart) else text_tokens(part.text)
     return total

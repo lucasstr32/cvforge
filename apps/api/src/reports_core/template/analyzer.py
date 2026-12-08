@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from reports_core.docx_safety import open_safe
+from reports_core.llm.limits import DEFAULT_LIMITS, CallLimits
 from reports_core.llm.strict_schema import to_strict
 from reports_core.llm.token_budget import estimate_tokens
 from reports_core.llm.types import InputPart, LlmGateway, TextPart
@@ -21,9 +22,10 @@ from reports_core.template.validate import (
     validate_map,
 )
 
-MAX_OUTPUT_TOKENS = 3_800  # about 3,000 are used with no reasoning; reasoning tokens count too
-TOKEN_LIMIT = 7_700  # estimate for the first call
-RETRY_TOKEN_LIMIT = 8_000  # the retry adds a short error part; 8,000 is the gateway budget
+# About 3,000 are used with no reasoning; reasoning tokens count too.
+DEFAULT_MAX_OUTPUT_TOKENS = 3_800
+# The first call stays this far under the request limit, so the retry's short error part fits.
+RETRY_MARGIN = 300
 _MAX_ERROR_BYTES = 2_400  # at most about 800 tokens, and never more than the room left
 _SCHEMA_NAME = "template_map"
 _MAX_WARNINGS = 10
@@ -55,15 +57,17 @@ class AnalysisResult:
     warnings: list[str]
 
 
-def _error_part(errors: list[MapError], first_estimate: int) -> TextPart:
+def _error_part(errors: list[MapError], first_estimate: int, retry_limit: int) -> TextPart:
     """Codes, ids and messages, cut so the retry stays under the gateway budget."""
-    room = min(_MAX_ERROR_BYTES, max(0, RETRY_TOKEN_LIMIT - first_estimate - 20) * 3)
+    room = min(_MAX_ERROR_BYTES, max(0, retry_limit - first_estimate - 20) * 3)
     lines = [f"{e.code} {e.block_id or '-'} {e.message}" for e in errors]
     text = "\n".join(lines).encode("utf-8")[:room].decode("utf-8", errors="ignore")
     return TextPart(f"<previous_errors>\n{text}\n</previous_errors>")
 
 
-def classify(outline: Outline, gateway: LlmGateway) -> TemplateMap:
+def classify(
+    outline: Outline, gateway: LlmGateway, limits: CallLimits = DEFAULT_LIMITS
+) -> TemplateMap:
     """Pipeline step 2 of 6, classify (model call), with step 3, validate, inside its loop.
 
     Input: the outline, sent as text, with the instructions and the strict TemplateMap schema.
@@ -73,20 +77,21 @@ def classify(outline: Outline, gateway: LlmGateway) -> TemplateMap:
     schema = to_strict(TemplateMap.model_json_schema())
     outline_part = TextPart(f"<template_outline>\n{to_prompt_text(outline)}\n</template_outline>")
     inputs: list[InputPart] = [outline_part]
-    estimate = estimate_tokens(INSTRUCTIONS, inputs, schema, MAX_OUTPUT_TOKENS)
-    if estimate > TOKEN_LIMIT:
+    max_output = limits.max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS
+    estimate = estimate_tokens(INSTRUCTIONS, inputs, schema, max_output)
+    if estimate > limits.request_tokens - RETRY_MARGIN:
         raise TemplateTooLarge()
 
     errors: list[MapError] = []
     for attempt in range(2):
         if attempt:
-            inputs = [outline_part, _error_part(errors, estimate)]
+            inputs = [outline_part, _error_part(errors, estimate, limits.request_tokens)]
         result = gateway.structured(
             instructions=INSTRUCTIONS,
             inputs=inputs,
             schema=schema,
             schema_name=_SCHEMA_NAME,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
+            max_output_tokens=max_output,
             reasoning_effort="none",  # classifying needs no thinking, and thinking eats the budget
         )
         # Step 3, validate: parse the answer, repair the spans and sort fields, then check the
@@ -105,7 +110,9 @@ def classify(outline: Outline, gateway: LlmGateway) -> TemplateMap:
     raise TemplateAnalysisFailed(errors)
 
 
-def analyze_template(docx_bytes: bytes, gateway: LlmGateway) -> AnalysisResult:
+def analyze_template(
+    docx_bytes: bytes, gateway: LlmGateway, limits: CallLimits = DEFAULT_LIMITS
+) -> AnalysisResult:
     """Pipeline steps 1 to 4, run once per template: outline -> classify -> validate -> schema.
 
     Input: the template's .docx bytes. Output: the template map (used by rendering), the
@@ -114,7 +121,7 @@ def analyze_template(docx_bytes: bytes, gateway: LlmGateway) -> AnalysisResult:
     # Step 1, outline: the template as numbered blocks.
     outline = build_outline(open_safe(docx_bytes))
     # Steps 2 and 3, classify and validate: the model labels the blocks; code checks the labels.
-    template_map = classify(outline, gateway)
+    template_map = classify(outline, gateway, limits)
     # Model-written and shown to the Manager, so cleaned and capped like labels.
     warnings = [clean_text(w, _MAX_WARNING_CHARS) for w in template_map.warnings[:_MAX_WARNINGS]]
     template_map = template_map.model_copy(update={"warnings": warnings})

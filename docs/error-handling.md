@@ -2,7 +2,7 @@
 
 ## Token budget
 
-The project was built against a small model quota, so every call is budgeted (`reports_core/llm/token_budget.py`): a rolling per-minute budget (`LLM_TPM_BUDGET`), a conservative estimate before each call with room reserved for the answer, and the real usage afterwards. A CV too long for one request loses pages from the end and the report is flagged as truncated.
+The project was built against a small model quota, so every call is budgeted (`reports_core/llm/token_budget.py`): a rolling per-minute budget (`LLM_TPM_BUDGET`, which also sets the per-request limits), a conservative estimate before each call with room reserved for the answer, and the real usage afterwards. With Gemini the provider's token count is used for the instructions and inputs, and the local estimate is the fallback. A CV too long for one request loses pages from the end and the report is flagged as truncated.
 
 ## Retries
 
@@ -10,11 +10,14 @@ The project was built against a small model quota, so every call is budgeted (`r
 | ------------------------------ | ----------------------------------------- | ------------------------------------------------- |
 | 429                            | yes, `Retry-After` or backoff with jitter | `AI_BUSY`                                         |
 | 5xx, connection error, timeout | yes, backoff                              | `AI_BUSY`                                         |
+| Daily request quota used up    | no                                        | `AI_DAILY_LIMIT`                                  |
 | Content filter                 | no                                        | `AI_REJECTED_CONTENT`                             |
 | Bad credentials                | no                                        | `AI_UNAVAILABLE`                                  |
 | Answer that fails validation   | once, with the errors                     | `EXTRACTION_INVALID` or `TEMPLATE_NOT_UNDERSTOOD` |
 
 When the retries inside a job run out, the job is queued again later, up to 3 attempts.
+
+The per-minute 429 stays `AI_BUSY` and waits for the delay the server gives. The per-day quota is not retried.
 
 ## Idempotent jobs
 
@@ -53,6 +56,7 @@ The catalog is in `reports_app/errors.py`. Messages never contain document conte
 | `NOT_A_CV`                | "This document doesn't look like a CV. Check the file and upload it again."                                                            |
 | `MULTIPLE_CANDIDATES`     | "This file seems to contain more than one CV. Please upload one CV per file."                                                          |
 | `AI_BUSY`                 | "The AI service is busy right now. Your report wasn't generated — try 'Generate again' in a few minutes."                              |
+| `AI_DAILY_LIMIT`          | "The daily AI limit has been reached. Try again tomorrow."                                                                             |
 | `AI_UNAVAILABLE`          | "The AI service is unavailable. Please try again later; if it persists, contact support."                                              |
 | `AI_REJECTED_CONTENT`     | "The AI service declined to process this document. Please check the file or prepare this report manually."                             |
 | `EXTRACTION_INVALID`      | "We couldn't extract the data reliably from this CV. Try 'Generate again'."                                                            |

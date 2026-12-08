@@ -143,6 +143,9 @@ describe("templateMessage", () => {
     );
     expect(templateMessage("TEMPLATE_REJECTED")).toContain("macros");
     expect(templateMessage("INVALID_STATE")).toContain("Reload");
+    expect(templateMessage("AI_DAILY_LIMIT")).toBe(
+      "The daily AI limit has been reached. Please upload the template again tomorrow.",
+    );
   });
 
   it("gives the generic message to an unknown code or to text", () => {
