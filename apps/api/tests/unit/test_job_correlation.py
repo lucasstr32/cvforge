@@ -68,7 +68,7 @@ class LoggingHandler:
     def handle(self, job: Job, ctx: WorkerContext) -> None:
         logging.getLogger("a.handler").info("inside the handler")
 
-    def give_up(self, job: Job, error_code: str) -> None:
+    def give_up(self, uow: object, job: Job, error_code: str) -> None:
         pass
 
 
@@ -78,7 +78,9 @@ def run_worker(job: Job) -> list[dict[str, object]]:
     stream = io.StringIO()
     configure_logging(stream=stream, service="worker")
     try:
-        Worker(OneJobQueue(job), [LoggingHandler()], WorkerContext(worker_id="w1")).run_once()
+        Worker(
+            OneJobQueue(job), [LoggingHandler()], WorkerContext(worker_id="w1"), FakeStore().new_uow
+        ).run_once()
     finally:
         root.handlers, root.level = saved_handlers, saved_level
     return [json.loads(text) for text in stream.getvalue().splitlines()]
@@ -108,7 +110,9 @@ def test_a_template_job_logs_the_template_version_id() -> None:
     stream = io.StringIO()
     configure_logging(stream=stream, service="worker")
     try:
-        Worker(OneJobQueue(job), [handler], WorkerContext(worker_id="w1")).run_once()
+        Worker(
+            OneJobQueue(job), [handler], WorkerContext(worker_id="w1"), FakeStore().new_uow
+        ).run_once()
     finally:
         root.handlers, root.level = saved_handlers, saved_level
 

@@ -6,13 +6,18 @@ Jobs are added by the use case that needs them, inside its own unit of work
 (`uow.jobs.add_if_new`), so a report and its job are saved together or not at all. This module
 is what the worker does with them afterwards:
 
-- `claim` takes one due job and leases it to the worker for five minutes. `FOR UPDATE SKIP
+- `claim` takes one due job and leases it to the worker for two minutes. `FOR UPDATE SKIP
   LOCKED` lets two claimers run at the same time without taking the same job or waiting for each
   other. A job whose lease ran out (its worker crashed) is due again, and the claim counts as a
   new attempt. The worker checks the count: it does not run a job claimed more often than its
   attempt limit, it marks it dead (`jobs/worker.py`).
-- `complete`, `retry_later` and `mark_dead` change a job only while the caller still holds the
-  lease (`locked_by`). If another worker has reclaimed it, nothing changes and they return False.
+- `extend_lease` pushes the lease out by two minutes again. The worker calls it every 30
+  seconds while a handler runs, so a long job keeps its lease and a crashed worker's job is
+  free after two minutes, not after the longest job.
+- `complete`, `retry_later` and `extend_lease` change a job only while the caller still holds
+  the lease (`locked_by`). If another worker has reclaimed it, nothing changes and they return
+  False. Marking a job dead is `JobRepository.mark_dead`, which has the same rule: it runs in
+  the handler's unit of work, so the job and its report or template version fail together.
 
 Every call is one short transaction, committed before it returns: a lease is visible to other
 workers at once, and no row lock is held while a job runs. Times come from the database clock.
@@ -28,7 +33,7 @@ from sqlalchemy import Engine, and_, func, or_, select, update
 from reports_app.domain.entities import Job
 from reports_app.persistence.models import Job as JobRow
 
-LEASE = timedelta(minutes=5)
+LEASE = timedelta(minutes=2)
 
 
 class PostgresJobQueue:
@@ -84,11 +89,8 @@ class PostgresJobQueue:
             last_error_code=error_code,
         )
 
-    def mark_dead(self, job_id: UUID, worker_id: str, error_code: str) -> bool:
-        """Final: a dead job is never claimed again."""
-        return self._change_if_held(
-            job_id, worker_id, state="dead", locked_until=None, last_error_code=error_code
-        )
+    def extend_lease(self, job_id: UUID, worker_id: str) -> bool:
+        return self._change_if_held(job_id, worker_id, locked_until=func.now() + LEASE)
 
     def _change_if_held(self, job_id: UUID, worker_id: str, **values: Any) -> bool:
         statement = (

@@ -174,6 +174,9 @@ resource workerApp 'Microsoft.App/containerApps@2024-03-01' = {
       ]
     }
     template: {
+      // Time to finish the running job after SIGTERM. One model call with its retries can take
+      // minutes, so the default 30 s is too short. 600 s is the Container Apps maximum.
+      terminationGracePeriodSeconds: 600
       containers: [
         {
           name: 'worker'

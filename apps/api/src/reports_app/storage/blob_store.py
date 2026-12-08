@@ -16,6 +16,10 @@ class BlobNotFoundError(Exception):
     pass
 
 
+class StorageUnavailable(Exception):
+    """The store could not be reached or is overloaded. Trying again later may work."""
+
+
 class InvalidBlobKeyError(ValueError):
     """The message never repeats the key."""
 

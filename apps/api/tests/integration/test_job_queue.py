@@ -72,8 +72,9 @@ def test_a_claim_takes_a_due_job_and_leases_it(
     assert claimed.locked_by == "worker-1"
     assert claimed.locked_until is not None
     assert claimed.run_after is not None
-    # The lease is about five minutes from the database's now.
-    assert timedelta(minutes=4) < claimed.locked_until - claimed.run_after
+    # The lease is about two minutes from the database's now.
+    assert timedelta(minutes=1) < claimed.locked_until - claimed.run_after
+    assert claimed.locked_until - claimed.run_after < timedelta(minutes=3)
     assert queue.claim("worker-2", [KIND]) is None
 
 
@@ -162,7 +163,7 @@ def test_a_worker_that_lost_its_lease_cannot_finish_the_job(
 
     assert queue.complete(job_id, "worker-1") is False
     assert queue.retry_later(job_id, "worker-1", timedelta(seconds=30), "AI_BUSY") is False
-    assert queue.mark_dead(job_id, "worker-1", "AI_BUSY") is False
+    assert queue.extend_lease(job_id, "worker-1") is False
     job = get_job(app_engine, job_id)
     assert job.state == "running"
     assert job.locked_by == "worker-2"
@@ -204,16 +205,45 @@ def test_retry_later_waits_until_run_after(
     assert again.attempts == 2
 
 
-def test_a_dead_job_is_final(
+def test_the_holder_extends_the_lease_and_nobody_else_can(
+    queue: PostgresJobQueue, add_job: Callable[..., UUID], app_engine: Engine
+) -> None:
+    job_id = add_job()
+    claimed = queue.claim("worker-1", [KIND])
+    assert claimed is not None and claimed.locked_until is not None
+    with app_engine.begin() as connection:  # the lease is nearly over
+        connection.execute(
+            text("UPDATE jobs SET locked_until = now() + interval '5 seconds' WHERE id = :id"),
+            {"id": job_id},
+        )
+
+    assert queue.extend_lease(job_id, "worker-2") is False
+    assert get_job(app_engine, job_id).locked_until < claimed.locked_until  # type: ignore[operator]
+    assert queue.extend_lease(job_id, "worker-1") is True
+
+    extended = get_job(app_engine, job_id)
+    assert extended.locked_until is not None
+    assert extended.locked_until > claimed.locked_until - timedelta(seconds=5)
+    assert extended.state == "running"
+    assert queue.claim("worker-2", [KIND]) is None  # still leased
+
+
+def test_an_extended_lease_keeps_the_job_from_being_reclaimed(
     queue: PostgresJobQueue, add_job: Callable[..., UUID], app_engine: Engine
 ) -> None:
     job_id = add_job()
     assert queue.claim("worker-1", [KIND]) is not None
+    move_into_past(app_engine, job_id, "locked_until")  # the lease ran out...
 
-    assert queue.mark_dead(job_id, "worker-1", "NOT_A_CV") is True
+    assert queue.extend_lease(job_id, "worker-1") is True  # ...but its holder renewed in time
+    assert queue.claim("worker-2", [KIND]) is None
 
-    job = get_job(app_engine, job_id)
-    assert job.state == "dead"
-    assert job.last_error_code == "NOT_A_CV"
-    move_into_past(app_engine, job_id, "run_after")
-    assert queue.claim("worker-1", [KIND]) is None
+
+def test_a_finished_job_cannot_be_extended(
+    queue: PostgresJobQueue, add_job: Callable[..., UUID]
+) -> None:
+    job_id = add_job()
+    assert queue.claim("worker-1", [KIND]) is not None
+    assert queue.complete(job_id, "worker-1") is True
+
+    assert queue.extend_lease(job_id, "worker-1") is False

@@ -2,10 +2,10 @@
 
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
-from fakes import FakeStore, InMemoryBlobStore, make_app
+from fakes import FakeStore, FakeTemplateVersions, InMemoryBlobStore, make_app
 from fastapi.testclient import TestClient
 
 from reports_app.auth.models import CurrentUser, Role
@@ -170,6 +170,48 @@ def test_a_version_that_is_not_waiting_for_review_cannot_be_confirmed(
 
     assert response.status_code == 409
     assert response.json()["code"] == "INVALID_STATE"
+    assert not case.db.audit_events
+
+
+def lose_the_race(monkeypatch: pytest.MonkeyPatch, case: Case, winner_status: str) -> None:
+    """Another request commits `winner_status` after this one read the version and before it
+    writes: the status check of the write then misses."""
+    real = FakeTemplateVersions.transition
+
+    def transition(self: FakeTemplateVersions, id: UUID, *args: Any, **values: Any) -> bool:
+        case.db.template_versions[id].status = winner_status
+        return real(self, id, *args, **values)
+
+    monkeypatch.setattr(FakeTemplateVersions, "transition", transition)
+
+
+def test_confirm_that_loses_a_race_with_a_cancel_is_409_and_changes_nothing(
+    case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    version = case.add()
+    lose_the_race(monkeypatch, case, "cancelled")
+
+    response = case.confirm(version)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "INVALID_STATE"
+    assert (version.status, version.number, version.is_active) == ("cancelled", None, False)
+    assert not case.db.audit_events
+
+
+@pytest.mark.parametrize("winner", ["confirmed", "cancelled"])
+def test_cancel_that_loses_a_race_is_409_and_keeps_the_file(
+    case: Case, monkeypatch: pytest.MonkeyPatch, winner: str
+) -> None:
+    version = case.add()
+    lose_the_race(monkeypatch, case, winner)
+
+    response = case.cancel(version)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "INVALID_STATE"
+    assert version.status == winner
+    assert case.blobs.blobs
     assert not case.db.audit_events
 
 

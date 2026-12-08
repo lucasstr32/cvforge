@@ -12,12 +12,33 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from reports_app.domain import entities
 from reports_app.persistence import models
+
+
+def _live_job(kind: str, subject: Any) -> Any:
+    """A pending or running job of `kind` for `subject` (a table's id column)."""
+    return exists().where(
+        models.Job.kind == kind,
+        models.Job.subject_id == subject,
+        models.Job.state.in_(("pending", "running")),
+    )
+
+
+def _last_error_code(kind: str, subject: Any) -> Any:
+    """The error code of the newest job of `kind` for `subject`, or INTERNAL if it has none."""
+    newest = (
+        select(models.Job.last_error_code)
+        .where(models.Job.kind == kind, models.Job.subject_id == subject)
+        .order_by(models.Job.created_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    return func.coalesce(newest, "INTERNAL")
 
 
 def _to_entity[E](entity_cls: type[E], row: Any) -> E:
@@ -79,6 +100,28 @@ class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
             .order_by(models.TemplateVersion.number.desc())
         )
         return [_to_entity(self.entity_cls, row) for row in rows]
+
+    def transition(self, id: UUID, from_statuses: Sequence[str], to: str, **values: Any) -> bool:
+        # One statement checks and writes. A second writer waits for the row lock, re-checks the
+        # WHERE on the new row and changes nothing.
+        result = self._session.execute(
+            update(models.TemplateVersion)
+            .where(
+                models.TemplateVersion.id == id,
+                models.TemplateVersion.status.in_(from_statuses),
+            )
+            .values(status=to, **values)
+        )
+        return bool(result.rowcount == 1)  # type: ignore[attr-defined]
+
+    def fail_without_live_job(self) -> int:
+        version = models.TemplateVersion
+        result = self._session.execute(
+            update(version)
+            .where(version.status == "analyzing", ~_live_job("analyze_template", version.id))
+            .values(status="failed", note=_last_error_code("analyze_template", version.id))
+        )
+        return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
 class SqlPositionRepository(_SqlRepository[entities.Position]):
@@ -171,6 +214,17 @@ class SqlReportRepository(_SqlRepository[entities.Report]):
         )
         return bool(result.rowcount == 1)  # type: ignore[attr-defined]
 
+    def fail_without_live_job(self) -> int:
+        report = models.Report
+        result = self._session.execute(
+            update(report)
+            .where(
+                report.status.not_in(("ready", "failed")), ~_live_job("generate_report", report.id)
+            )
+            .values(status="failed", error_code=_last_error_code("generate_report", report.id))
+        )
+        return result.rowcount  # type: ignore[attr-defined, no-any-return]
+
 
 MAX_LISTED_USERS = 500  # a small firm: no paging
 
@@ -246,6 +300,18 @@ class SqlJobRepository:
     def get(self, id: UUID) -> entities.Job | None:
         row = self._session.get(models.Job, id)
         return None if row is None else _to_entity(entities.Job, row)
+
+    def mark_dead(self, job_id: UUID, worker_id: str, error_code: str) -> bool:
+        result = self._session.execute(
+            update(models.Job)
+            .where(
+                models.Job.id == job_id,
+                models.Job.state == "running",
+                models.Job.locked_by == worker_id,
+            )
+            .values(state="dead", locked_until=None, last_error_code=error_code)
+        )
+        return bool(result.rowcount == 1)  # type: ignore[attr-defined]
 
 
 class SqlAuditRepository:

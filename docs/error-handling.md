@@ -15,17 +15,22 @@ The project was built against a small model quota, so every call is budgeted (`r
 | Bad credentials                | no                                        | `AI_UNAVAILABLE`                                  |
 | Answer that fails validation   | once, with the errors                     | `EXTRACTION_INVALID` or `TEMPLATE_NOT_UNDERSTOOD` |
 
-When the retries inside a job run out, the job is queued again later, up to 3 attempts.
+When the retries inside a job run out, the job is queued again later, up to 3 attempts. A storage or database error that may pass by itself (a lost connection, a timeout, a 429 or 5xx from Blob Storage) is retried the same way; if it never passes, the job ends as `INTERNAL`.
 
 The per-minute 429 stays `AI_BUSY` and waits for the delay the server gives. The per-day quota is not retried.
 
 ## Idempotent jobs
 
 - A unique key allows one job per report.
-- A claimed job holds a lease; if the worker dies, another claim picks it up.
+- A claimed job holds a 2-minute lease, renewed every 30 seconds while it runs. If the worker dies, another claim picks the job up after 2 minutes, as a new attempt.
+- An attempt renews its lease for at most 15 minutes. So a job's running time is bounded (3 attempts plus their waits). Time spent waiting in the queue does not count.
+- When a job is given up, the job and its report (or template version) are failed in one transaction. If one write fails, neither happens and the next claim tries again.
+- On start, the worker fails any report or template version left in progress with no live job, for example after a crash.
+- A database error outside a job (the claim itself) does not stop the worker: it waits, with a growing delay, and tries again.
 - The report file has a deterministic path, so writing it twice is harmless.
-- Status changes are compare-and-set, so a late duplicate cannot move a finished report back.
+- Status changes of reports and template versions are compare-and-set. A late duplicate cannot move a finished report back, and a template the Manager cancelled while the model was working stays cancelled.
 - A partial unique index allows one report in progress per candidate.
+- On shutdown the worker has 10 minutes to finish the job it is running.
 
 ## Report status
 
