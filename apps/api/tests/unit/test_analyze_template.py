@@ -74,13 +74,53 @@ def test_a_stored_file_that_is_not_a_safe_docx_is_fatal() -> None:
     assert error.value.code == "TEMPLATE_REJECTED"
 
 
+def give_up(case: Case, code: str) -> None:
+    """What the worker does: the handler writes in the unit of work, the worker commits."""
+    with case.store.new_uow() as uow:
+        case.handler.give_up(uow, case.job, code)
+        uow.commit()
+
+
 def test_giving_up_fails_the_version_and_keeps_the_error_code() -> None:
     case = Case()
 
-    case.handler.give_up(case.job, "TEMPLATE_NOT_UNDERSTOOD")
+    give_up(case, "TEMPLATE_NOT_UNDERSTOOD")
 
     version = case.saved()
     assert (version.status, version.note) == ("failed", "TEMPLATE_NOT_UNDERSTOOD")
+
+
+@pytest.mark.parametrize("status", ["cancelled", "pending_review", "confirmed"])
+def test_giving_up_changes_nothing_on_a_version_that_is_not_analyzing(status: str) -> None:
+    case = Case()
+    case.version.status = status
+
+    give_up(case, "INTERNAL")
+
+    assert (case.saved().status, case.saved().note) == (status, None)
+
+
+def test_a_version_cancelled_while_the_model_works_stays_cancelled() -> None:
+    class CancellingGateway:
+        """Answers like the recorded model, but the Manager cancels during the call."""
+
+        def __init__(self, case: Case) -> None:
+            self.case = case
+            self.replay = ReplayLlmClient(FIXTURES / "cassettes")
+
+        def structured(self, **kwargs: Any) -> LlmResult:
+            result = self.replay.structured(**kwargs)
+            self.case.store.template_versions[self.case.version.id].status = "cancelled"
+            return result
+
+    case = Case()
+    case.handler._gateway = CancellingGateway(case)  # type: ignore[attr-defined]
+
+    case.handler.handle(case.job, CTX)
+
+    version = case.saved()
+    assert version.status == "cancelled"
+    assert version.template_map is None and version.extraction_schema is None
 
 
 def test_a_busy_model_is_retryable_and_the_version_stays_analyzing() -> None:

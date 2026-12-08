@@ -5,6 +5,9 @@ version, which then waits for the Manager in `pending_review`. Errors become the
 docs/error-handling.md. A busy model is `Retryable`; everything else known is `Fatal`, and
 when the job is dead `give_up` marks the version `failed` with the code in `note`. Nothing from
 the template is put in an error or a log line.
+
+Every status change is a compare-and-set from `analyzing`, so a version the Manager cancelled
+while the model was working stays cancelled.
 """
 
 from collections.abc import Callable
@@ -62,24 +65,19 @@ class AnalyzeTemplateHandler:
         except UnsafeDocxError:
             raise Fatal("TEMPLATE_REJECTED") from None
         with self._new_uow() as uow:
-            version = uow.template_versions.get(job.subject_id)
-            if version is None or version.status != "analyzing":
-                return  # cancelled while the model was working
-            version.status = "pending_review"
-            version.template_map = result.template_map.model_dump()
-            version.extraction_schema = result.extraction_schema
-            version.analysis_warnings = result.warnings
-            uow.template_versions.update(version)
+            # Misses, and changes nothing, if the version was cancelled while the model worked.
+            uow.template_versions.transition(
+                job.subject_id,
+                ("analyzing",),
+                "pending_review",
+                template_map=result.template_map.model_dump(),
+                extraction_schema=result.extraction_schema,
+                analysis_warnings=result.warnings,
+            )
             uow.commit()
 
-    def give_up(self, job: Job, error_code: str) -> None:
-        with self._new_uow() as uow:
-            version = uow.template_versions.get(job.subject_id)
-            if version is not None and version.status == "analyzing":
-                version.status = "failed"
-                version.note = error_code
-                uow.template_versions.update(version)
-                uow.commit()
+    def give_up(self, uow: UnitOfWork, job: Job, error_code: str) -> None:
+        uow.template_versions.transition(job.subject_id, ("analyzing",), "failed", note=error_code)
 
     def _blob_key_if_analyzing(self, version_id: UUID) -> str | None:
         with self._new_uow() as uow:

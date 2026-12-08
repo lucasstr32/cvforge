@@ -335,3 +335,214 @@ def test_a_report_status_change_applies_only_from_the_expected_status(new_uow: N
         saved = uow.reports.get(report.id)
         assert saved is not None
         assert (saved.status, saved.error_code) == ("failed", "NOT_A_CV")
+
+
+def add_job(
+    new_uow: NewUow, kind: str, subject_id: UUID, state: str = "pending", code: str | None = None
+) -> Job:
+    job = Job(
+        kind=kind,
+        subject_id=subject_id,
+        idempotency_key=f"{kind}:{subject_id}",
+        state=state,
+        locked_by="worker-1" if state == "running" else None,
+        last_error_code=code,
+    )
+    with new_uow() as uow:
+        uow.jobs.add_if_new(job)
+        uow.commit()
+    return job
+
+
+def job_state(new_uow: NewUow, job: Job) -> tuple[str, str | None]:
+    with new_uow() as uow:
+        saved = uow.jobs.get(job.id)
+    assert saved is not None
+    return saved.state, saved.last_error_code
+
+
+def test_marking_a_job_dead_needs_the_lease_and_is_final(new_uow: NewUow) -> None:
+    job = add_job(new_uow, "generate_report", uuid4(), "running")
+
+    with new_uow() as uow:
+        assert uow.jobs.mark_dead(job.id, "worker-2", "NOT_A_CV") is False  # not the holder
+        uow.commit()
+    assert job_state(new_uow, job) == ("running", None)
+    with new_uow() as uow:
+        assert uow.jobs.mark_dead(job.id, "worker-1", "NOT_A_CV") is True
+        uow.commit()
+    assert job_state(new_uow, job) == ("dead", "NOT_A_CV")
+    with new_uow() as uow:
+        assert uow.jobs.mark_dead(job.id, "worker-1", "NOT_A_CV") is False  # only once
+
+
+def test_a_dead_job_and_a_failed_give_up_in_one_unit_of_work_roll_back_together(
+    new_uow: NewUow,
+) -> None:
+    _, _, _, report = seed_position_tree(new_uow)
+    job = add_job(new_uow, "generate_report", report.id, "running")
+
+    with pytest.raises(RuntimeError), new_uow() as uow:
+        assert uow.jobs.mark_dead(job.id, "worker-1", "INTERNAL") is True
+        assert uow.reports.transition(report.id, ["queued"], "failed", "INTERNAL") is True
+        raise RuntimeError("the give-up failed after its writes")
+
+    assert job_state(new_uow, job) == ("running", None)
+    with new_uow() as uow:
+        saved = uow.reports.get(report.id)
+    assert saved is not None and (saved.status, saved.error_code) == ("queued", None)
+
+
+def _report_states(new_uow: NewUow, ids: list[UUID]) -> list[tuple[str, str | None]]:
+    with new_uow() as uow:
+        saved = [uow.reports.get(i) for i in ids]
+    return [(r.status, r.error_code) for r in saved if r is not None]
+
+
+def _add_reports(new_uow: NewUow, count: int, status: str) -> list[UUID]:
+    _, candidate, cv, first = seed_position_tree(new_uow)
+    ids = [first.id]
+    with new_uow() as uow:
+        uow.reports.transition(
+            first.id, ["queued"], status, "INTERNAL" if status == "failed" else None
+        )
+        for _ in range(count - 1):
+            report = Report(
+                candidate_id=candidate.id,
+                cv_document_id=cv.id,
+                requested_by="oid-1",
+                status=status,
+                error_code="INTERNAL" if status == "failed" else None,
+            )
+            uow.reports.add(report)
+            ids.append(report.id)
+        uow.commit()
+    return ids
+
+
+def test_a_report_whose_job_is_dead_is_failed_with_the_code_of_the_job(new_uow: NewUow) -> None:
+    [report_id] = _add_reports(new_uow, 1, "extracting")
+    add_job(new_uow, "generate_report", report_id, "dead", "NOT_A_CV")
+
+    with new_uow() as uow:
+        assert uow.reports.fail_without_live_job() == 1
+        uow.commit()
+
+    assert _report_states(new_uow, [report_id]) == [("failed", "NOT_A_CV")]
+
+
+def test_a_report_with_no_job_is_failed_as_internal(new_uow: NewUow) -> None:
+    [report_id] = _add_reports(new_uow, 1, "queued")
+
+    with new_uow() as uow:
+        assert uow.reports.fail_without_live_job() == 1
+        uow.commit()
+
+    assert _report_states(new_uow, [report_id]) == [("failed", "INTERNAL")]
+
+
+@pytest.mark.parametrize("state", ["pending", "running"])
+def test_a_report_with_a_live_job_is_not_failed(new_uow: NewUow, state: str) -> None:
+    [report_id] = _add_reports(new_uow, 1, "reading_cv")
+    add_job(new_uow, "generate_report", report_id, state)
+
+    with new_uow() as uow:
+        assert uow.reports.fail_without_live_job() == 0
+        uow.commit()
+
+    assert _report_states(new_uow, [report_id]) == [("reading_cv", None)]
+
+
+def test_a_ready_report_is_not_failed_even_without_a_live_job(new_uow: NewUow) -> None:
+    [report_id] = _add_reports(new_uow, 1, "queued")
+    with new_uow() as uow:
+        uow.reports.transition(report_id, ["queued"], "reading_cv", None)
+        uow.reports.transition(report_id, ["reading_cv"], "extracting", None)
+        uow.reports.transition(report_id, ["extracting"], "rendering", None)
+        uow.reports.transition(report_id, ["rendering"], "ready", None)
+        uow.commit()
+    add_job(new_uow, "generate_report", report_id, "done")
+
+    with new_uow() as uow:
+        assert uow.reports.fail_without_live_job() == 0
+        uow.commit()
+
+    assert _report_states(new_uow, [report_id]) == [("ready", None)]
+
+
+def _version_states(new_uow: NewUow, ids: list[UUID]) -> list[tuple[str, str | None]]:
+    with new_uow() as uow:
+        saved = [uow.template_versions.get(i) for i in ids]
+    return [(v.status, v.note) for v in saved if v is not None]
+
+
+def _add_version(new_uow: NewUow, status: str) -> UUID:
+    version = make_version(status=status)
+    with new_uow() as uow:
+        uow.template_versions.add(version)
+        uow.commit()
+    return version.id
+
+
+def test_template_versions_stuck_in_analyzing_are_failed_and_the_rest_left_alone(
+    new_uow: NewUow,
+) -> None:
+    dead, nothing, live, review = (
+        _add_version(new_uow, s) for s in ("analyzing", "analyzing", "analyzing", "pending_review")
+    )
+    add_job(new_uow, "analyze_template", dead, "dead", "AI_UNAVAILABLE")
+    add_job(new_uow, "analyze_template", live, "running")
+
+    with new_uow() as uow:
+        assert uow.template_versions.fail_without_live_job() == 2
+        uow.commit()
+
+    assert _version_states(new_uow, [dead, nothing, live, review]) == [
+        ("failed", "AI_UNAVAILABLE"),
+        ("failed", "INTERNAL"),
+        ("analyzing", None),
+        ("pending_review", None),
+    ]
+
+
+def test_a_template_status_change_applies_only_from_the_expected_status(new_uow: NewUow) -> None:
+    version_id = _add_version(new_uow, "analyzing")
+
+    with new_uow() as uow:
+        assert (
+            uow.template_versions.transition(
+                version_id, ["analyzing"], "pending_review", template_map={"fields": []}
+            )
+            is True
+        )
+        assert uow.template_versions.transition(uuid4(), ["analyzing"], "failed", note="X") is False
+        uow.commit()
+
+    with new_uow() as uow:
+        saved = uow.template_versions.get(version_id)
+    assert saved is not None
+    assert (saved.status, saved.template_map) == ("pending_review", {"fields": []})
+
+
+def test_a_stale_analyzer_save_after_a_committed_cancel_changes_nothing(new_uow: NewUow) -> None:
+    version_id = _add_version(new_uow, "analyzing")
+    with new_uow() as analyzer:  # the analyzer's unit of work is open while the model works
+        with new_uow() as manager:
+            assert (
+                manager.template_versions.transition(
+                    version_id, ["analyzing", "pending_review", "failed"], "cancelled"
+                )
+                is True
+            )
+            manager.commit()
+
+        saved = analyzer.template_versions.transition(
+            version_id, ["analyzing"], "pending_review", template_map={"fields": []}
+        )
+        analyzer.commit()
+
+    assert saved is False
+    with new_uow() as uow:
+        version = uow.template_versions.get(version_id)
+    assert version is not None
+    assert (version.status, version.template_map) == ("cancelled", None)

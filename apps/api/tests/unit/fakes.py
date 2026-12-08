@@ -50,7 +50,35 @@ class FakeRepository:
         self.pending.clear()
 
 
+def live_job_exists(jobs: dict[UUID, Job], kind: str, subject_id: UUID) -> bool:
+    return any(
+        j.kind == kind and j.subject_id == subject_id and j.state in ("pending", "running")
+        for j in jobs.values()
+    )
+
+
+def newest_error_code(jobs: dict[UUID, Job], kind: str, subject_id: UUID) -> str:
+    """The last error code of the newest job of the subject (the last one saved), or INTERNAL."""
+    mine = [j for j in jobs.values() if j.kind == kind and j.subject_id == subject_id]
+    return (mine[-1].last_error_code if mine else None) or "INTERNAL"
+
+
 class FakeTemplateVersions(FakeRepository):
+    def __init__(self, saved: dict[UUID, Any], jobs: dict[UUID, Job] | None = None) -> None:
+        super().__init__(saved)
+        self._jobs = jobs if jobs is not None else {}
+
+    def fail_without_live_job(self) -> int:
+        stuck = [
+            v
+            for v in self._saved.values()
+            if v.status == "analyzing" and not live_job_exists(self._jobs, "analyze_template", v.id)
+        ]
+        for version in stuck:
+            version.status = "failed"
+            version.note = newest_error_code(self._jobs, "analyze_template", version.id)
+        return len(stuck)
+
     def get_active(self) -> TemplateVersion | None:
         return next((v for v in self._saved.values() if v.is_active), None)
 
@@ -60,6 +88,15 @@ class FakeTemplateVersions(FakeRepository):
     def list_confirmed(self) -> list[TemplateVersion]:
         confirmed = [v for v in self._saved.values() if v.status == "confirmed"]
         return sorted(confirmed, key=lambda v: v.number or 0, reverse=True)
+
+    def transition(self, id: UUID, from_statuses: Any, to: str, **values: Any) -> bool:
+        version = self._saved.get(id)
+        if version is None or version.status not in from_statuses:
+            return False
+        version.status = to
+        for name, value in values.items():
+            setattr(version, name, value)
+        return True
 
 
 class FakeCandidates(FakeRepository):
@@ -100,9 +137,27 @@ class FakeCvDocuments(FakeRepository):
 
 
 class FakeReports(FakeRepository):
-    def __init__(self, saved: dict[UUID, Any], candidates: dict[UUID, Any]) -> None:
+    def __init__(
+        self,
+        saved: dict[UUID, Any],
+        candidates: dict[UUID, Any],
+        jobs: dict[UUID, Job] | None = None,
+    ) -> None:
         super().__init__(saved)
         self._candidates = candidates
+        self._jobs = jobs if jobs is not None else {}
+
+    def fail_without_live_job(self) -> int:
+        stuck = [
+            r
+            for r in self._saved.values()
+            if r.status not in ("ready", "failed")
+            and not live_job_exists(self._jobs, "generate_report", r.id)
+        ]
+        for report in stuck:
+            report.status = "failed"
+            report.error_code = newest_error_code(self._jobs, "generate_report", report.id)
+        return len(stuck)
 
     def list_for_position(self, position_id: UUID) -> list[Any]:
         return [  # in the order they were saved, like the real one orders by creation time
@@ -252,11 +307,11 @@ class FakeStore:
 class FakeUnitOfWork:
     def __init__(self, store: FakeStore) -> None:
         self._store = store
-        self.template_versions = FakeTemplateVersions(store.template_versions)
+        self.template_versions = FakeTemplateVersions(store.template_versions, store.jobs)
         self.positions = FakePositions(store.positions)
         self.candidates = FakeCandidates(store.candidates)
         self.cv_documents = FakeCvDocuments(store.cv_documents, store.candidates)
-        self.reports = FakeReports(store.reports, store.candidates)
+        self.reports = FakeReports(store.reports, store.candidates, store.jobs)
         self.jobs = FakeJobs(store.jobs)
         self.audit = FakeAudit(store.audit_events)
         self.users = FakeUsers(store.users)

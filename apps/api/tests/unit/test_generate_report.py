@@ -123,13 +123,20 @@ def test_a_new_ready_report_supersedes_the_old_one_and_deletes_its_file() -> Non
     assert "reports/old.docx" not in case.blobs.blobs
 
 
+def give_up(case: Case, code: str) -> None:
+    """What the worker does: the handler writes in the unit of work, the worker commits."""
+    with case.store.new_uow() as uow:
+        case.handler().give_up(uow, case.job, code)
+        uow.commit()
+
+
 def test_a_failed_new_report_leaves_the_old_one_as_it_is() -> None:
     case = Case("multi-position")
     old = Report(case.candidate.id, case.cv.id, "oid", status="ready", blob_key="reports/old.docx")
     case.store.reports[old.id] = old
     case.blobs.blobs["reports/old.docx"] = b"old"
 
-    case.handler().give_up(case.job, "INTERNAL")
+    give_up(case, "INTERNAL")
 
     assert old.superseded_at is None and old.blob_key == "reports/old.docx"
     assert "reports/old.docx" in case.blobs.blobs
@@ -175,7 +182,7 @@ def test_without_a_template_in_use_the_job_is_fatal() -> None:
 def test_give_up_marks_the_report_failed_with_the_code() -> None:
     case = Case("not-a-cv")
 
-    case.handler().give_up(case.job, "NOT_A_CV")
+    give_up(case, "NOT_A_CV")
 
     assert case.report.status == "failed"
     assert case.report.error_code == "NOT_A_CV"

@@ -29,6 +29,7 @@ from reports_core.template.template_map import TemplateMap
 logger = logging.getLogger(__name__)
 
 ANALYZE_TEMPLATE = "analyze_template"
+_CANCELLABLE = ("analyzing", "pending_review", "failed")
 
 
 @dataclass
@@ -132,6 +133,10 @@ class TemplateService:
             template_map, changes = apply_policy_changes(
                 version.template_map, fields or {}, sections or {}
             )
+            # First write: it takes the row lock, so a cancel at the same time waits and then
+            # finds the version no longer in review.
+            if not uow.template_versions.transition(version_id, ("pending_review",), "confirmed"):
+                raise invalid_state()
             previous = uow.template_versions.get_active()
             if previous is not None:
                 previous.is_active = False
@@ -205,8 +210,11 @@ class TemplateService:
                 raise not_found()
             if version.status in ("confirmed", "cancelled"):
                 raise invalid_state()
+            # One write that checks the status, so a confirm or the analysis finishing at the
+            # same time cannot be overwritten (or overwrite this).
+            if not uow.template_versions.transition(version_id, _CANCELLABLE, "cancelled"):
+                raise invalid_state()
             version.status = "cancelled"
-            uow.template_versions.update(version)
             AuditService(uow.audit).record(
                 actor, AuditAction.TEMPLATE_CANCEL, EntityType.TEMPLATE_VERSION, version.id
             )

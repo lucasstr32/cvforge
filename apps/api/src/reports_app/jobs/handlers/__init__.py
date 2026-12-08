@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from reports_app.domain.entities import Job
+from reports_app.domain.ports import UnitOfWork
 
 
 class Retryable(Exception):
@@ -38,6 +39,8 @@ class JobHandler(Protocol):
         """Raises `Retryable` or `Fatal`. Any other error is treated as Fatal."""
         ...
 
-    def give_up(self, job: Job, error_code: str) -> None:
-        """The job will not run again: mark what it works on (a report, a template) as failed."""
+    def give_up(self, uow: UnitOfWork, job: Job, error_code: str) -> None:
+        """The job will not run again: mark what it works on (a report, a template) as failed.
+        It writes through `uow` and does not commit: the worker commits it together with the
+        job's own `dead` state, so the two happen together or not at all."""
         ...

@@ -75,7 +75,9 @@ def test_a_report_run_writes_no_cv_content_to_the_logs(logs: io.StringIO) -> Non
     )
     queue = OneJobQueue(case.job)
 
-    Worker(queue, [case.handler(gateway)], WorkerContext(worker_id="w1")).run_once()
+    Worker(
+        queue, [case.handler(gateway)], WorkerContext(worker_id="w1"), case.store.new_uow
+    ).run_once()
 
     assert queue.calls == ["complete"]
     assert case.report.status == "ready"

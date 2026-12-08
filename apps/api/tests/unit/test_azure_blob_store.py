@@ -3,17 +3,29 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from azure.core.exceptions import ResourceNotFoundError
+from azure.core.exceptions import (
+    HttpResponseError,
+    ResourceNotFoundError,
+    ServiceRequestError,
+    ServiceResponseError,
+)
 
 from reports_app.storage.azure_blob_store import AzureBlobStore
-from reports_app.storage.blob_store import BlobNotFoundError, InvalidBlobKeyError
+from reports_app.storage.blob_store import (
+    BlobNotFoundError,
+    InvalidBlobKeyError,
+    StorageUnavailable,
+)
 
 
 class FakeDownloader:
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, failure: Exception | None = None) -> None:
         self._buffer = io.BytesIO(data)
+        self.failure = failure
 
     def read(self, size: int = -1) -> bytes:
+        if self.failure:
+            raise self.failure
         return self._buffer.read(size)
 
 
@@ -22,18 +34,26 @@ class FakeContainer:
         self.blobs: dict[str, bytes] = {}
         self.content_types: dict[str, str | None] = {}
         self.overwrite: list[bool] = []
+        self.failure: Exception | None = None  # raised by every call, like an outage
+        self.read_failure: Exception | None = None  # raised while reading a download
 
     def upload_blob(self, name: str, data: Any, **kwargs: Any) -> None:
+        if self.failure:
+            raise self.failure
         self.blobs[name] = data.read()
         self.content_types[name] = kwargs["content_settings"].content_type
         self.overwrite.append(kwargs["overwrite"])
 
     def download_blob(self, name: str) -> FakeDownloader:
+        if self.failure:
+            raise self.failure
         if name not in self.blobs:
             raise ResourceNotFoundError("missing")
-        return FakeDownloader(self.blobs[name])
+        return FakeDownloader(self.blobs[name], self.read_failure)
 
     def delete_blob(self, name: str) -> None:
+        if self.failure:
+            raise self.failure
         if name not in self.blobs:
             raise ResourceNotFoundError("missing")
         del self.blobs[name]
@@ -100,3 +120,68 @@ def test_bad_keys_never_reach_the_service(store: AzureBlobStore, service: FakeSe
         with pytest.raises(InvalidBlobKeyError):
             store.delete(bad)
     assert service.containers == {}
+
+
+def http_error(status: int) -> HttpResponseError:
+    error = HttpResponseError("boom")
+    error.status_code = status
+    return error
+
+
+TRANSIENT = [
+    http_error(503),
+    http_error(500),
+    http_error(429),
+    http_error(408),
+    ServiceRequestError("no connection"),
+    ServiceResponseError("connection reset"),
+]
+
+
+@pytest.mark.parametrize("error", TRANSIENT)
+def test_a_transient_azure_error_is_storage_unavailable(
+    store: AzureBlobStore, service: FakeService, error: Exception
+) -> None:
+    key = f"cvs/{uuid4()}.pdf"
+    store.put(key, io.BytesIO(b"x"), "application/pdf")
+    container = service.containers["cvs"]
+    container.failure = error
+
+    with pytest.raises(StorageUnavailable):
+        store.put(key, io.BytesIO(b"x"), "application/pdf")
+    with pytest.raises(StorageUnavailable):
+        store.open(key)
+    with pytest.raises(StorageUnavailable):
+        store.delete(key)
+
+
+def test_a_connection_that_breaks_while_reading_is_storage_unavailable(
+    store: AzureBlobStore, service: FakeService
+) -> None:
+    key = f"cvs/{uuid4()}.pdf"
+    store.put(key, io.BytesIO(b"abcdef"), "application/pdf")
+    service.containers["cvs"].read_failure = ServiceResponseError("connection reset")
+    stream = store.open(key)
+
+    with pytest.raises(StorageUnavailable):
+        stream.read()
+
+
+def test_an_error_that_a_retry_cannot_fix_is_not_hidden_as_unavailable(
+    store: AzureBlobStore, service: FakeService
+) -> None:
+    key = f"cvs/{uuid4()}.pdf"
+    store.put(key, io.BytesIO(b"x"), "application/pdf")
+    service.containers["cvs"].failure = http_error(403)
+
+    with pytest.raises(HttpResponseError):
+        store.open(key)
+
+
+def test_a_404_is_still_not_found_and_a_missing_blob_is_still_quiet_to_delete(
+    store: AzureBlobStore,
+) -> None:
+    key = f"cvs/{uuid4()}.pdf"
+    with pytest.raises(BlobNotFoundError):
+        store.open(key)
+    store.delete(key)
