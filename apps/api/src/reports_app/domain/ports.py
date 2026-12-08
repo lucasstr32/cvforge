@@ -4,7 +4,7 @@ session. Tests can pass a fake that implements the same protocols."""
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from types import TracebackType
-from typing import Protocol, Self
+from typing import Any, Protocol, Self
 from uuid import UUID
 
 from reports_app.domain.entities import (
@@ -28,6 +28,16 @@ class TemplateVersionRepository(Protocol):
     def max_number(self) -> int: ...  # 0 when no version has a number yet
     def list_confirmed(self) -> list[TemplateVersion]: ...  # newest number first
     def update(self, version: TemplateVersion) -> None: ...
+    def transition(self, id: UUID, from_statuses: Sequence[str], to: str, **values: Any) -> bool:
+        """Compare-and-set: sets `to` and `values` (columns of the version) only while the
+        status is one of `from_statuses`. False if it was not, or the version is missing. A
+        later writer waits for the row lock and then misses, so the first change wins."""
+        ...
+
+    def fail_without_live_job(self) -> int:
+        """Fails each version stuck in `analyzing` with no pending or running
+        `analyze_template` job, with that job's last error code as the note. Returns how many."""
+        ...
 
 
 class PositionRepository(Protocol):
@@ -78,6 +88,11 @@ class ReportRepository(Protocol):
         `from_statuses`. False if it was not, or the report is missing."""
         ...
 
+    def fail_without_live_job(self) -> int:
+        """Fails each report that is not `ready` or `failed` and has no pending or running
+        `generate_report` job, with that job's last error code (or INTERNAL). Returns how many."""
+        ...
+
 
 class JobRepository(Protocol):
     def add_if_new(self, job: Job) -> bool:
@@ -85,6 +100,12 @@ class JobRepository(Protocol):
         ...
 
     def get(self, id: UUID) -> Job | None: ...
+
+    def mark_dead(self, job_id: UUID, worker_id: str, error_code: str) -> bool:
+        """Final: a dead job is never claimed again. Like the queue's changes, it needs the
+        lease and returns False, changing nothing, without it. It is here, not in the queue,
+        so it can share a transaction with the handler's `give_up`."""
+        ...
 
 
 class JobQueue(Protocol):
@@ -97,7 +118,9 @@ class JobQueue(Protocol):
     def retry_later(
         self, job_id: UUID, worker_id: str, delay: timedelta, error_code: str
     ) -> bool: ...
-    def mark_dead(self, job_id: UUID, worker_id: str, error_code: str) -> bool: ...
+    def extend_lease(self, job_id: UUID, worker_id: str) -> bool:
+        """Pushes the lease out again while a long job runs. False once the lease is lost."""
+        ...
 
 
 class AuditRepository(Protocol):

@@ -2,7 +2,13 @@
 api image.
 
 It reads the same database settings as the api and runs until SIGTERM, which Container Apps
-sends before it stops a replica. The loop then finishes the job it is running and returns.
+sends before it stops a replica. The loop then finishes the job it is running and returns. The
+worker's `terminationGracePeriodSeconds` (infra/modules/containerapps.bicep) is 10 minutes, so
+one model call with its retries can finish. A job still running after that is cut off: its
+lease runs out and another claim runs it again.
+
+Before the loop starts, anything left without a job by an earlier crash is failed
+(`jobs/reconcile.py`).
 
 It runs `generate_report` and `analyze_template`.
 """
@@ -20,6 +26,7 @@ from reports_app.jobs.handlers import JobHandler, WorkerContext
 from reports_app.jobs.handlers.analyze_template import AnalyzeTemplateHandler
 from reports_app.jobs.handlers.generate_report import GenerateReportHandler
 from reports_app.jobs.queue import PostgresJobQueue
+from reports_app.jobs.reconcile import fail_orphaned
 from reports_app.jobs.worker import Worker
 from reports_app.observability.logging import configure_logging
 from reports_app.persistence.credential import credential_for
@@ -62,9 +69,16 @@ def main(env: Mapping[str, str] | None = None) -> None:
     configure_logging(service="worker")
     db = DbSettings.app(env)
     engine = make_engine(db, env, credential_for(db, env))
-    handlers = make_handlers(env, lambda: SqlUnitOfWork(engine))
-    worker = Worker(PostgresJobQueue(engine), handlers, WorkerContext(worker_id=new_worker_id()))
+
+    def new_uow() -> UnitOfWork:
+        return SqlUnitOfWork(engine)
+
+    handlers = make_handlers(env, new_uow)
+    worker = Worker(
+        PostgresJobQueue(engine), handlers, WorkerContext(worker_id=new_worker_id()), new_uow
+    )
     stop_on_sigterm(worker)
+    fail_orphaned(new_uow)
     worker.run()
 
 

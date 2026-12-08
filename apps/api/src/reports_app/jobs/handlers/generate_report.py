@@ -88,10 +88,8 @@ class GenerateReportHandler:
         except RenderError:
             raise Fatal("INTERNAL") from None
 
-    def give_up(self, job: Job, error_code: str) -> None:
-        with self._new_uow() as uow:
-            move_report(uow.reports, job.subject_id, "failed", error_code)
-            uow.commit()
+    def give_up(self, uow: UnitOfWork, job: Job, error_code: str) -> None:
+        move_report(uow.reports, job.subject_id, "failed", error_code)
 
     def _start(self, report_id: UUID) -> _Work | None:
         """Pins the template and moves the report to `reading_cv`."""
