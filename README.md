@@ -87,11 +87,11 @@ npm run lint && npm run typecheck && npm run test:unit
 ## Known limits and next steps
 
 - Template analysis is not deterministic: a hard template can still fail after every repair round; the Manager can retry it from the review page.
-- Postgres and Storage use public endpoints behind Entra authentication; private networking is next.
+- In the templates, Postgres and Blob are reachable only through private endpoints. The templates compile in CI but have not been deployed. Key Vault and the container registry still use public endpoints.
 - One worker and an in-memory token budget: scaling out needs a shared limiter.
 - On the Gemini free tier the per-day request cap ends in `AI_DAILY_LIMIT`; it is not retried.
 - Inputs are trimmed with a local token estimate while the budget uses the provider's count, so a request can rarely still be refused as too large.
-- The Gemini provider and template analysis settings in the Bicep files have not been deployed.
+- The Gemini provider and template analysis settings in the Bicep files have not been deployed, and neither has the private network.
 
 ## About
 

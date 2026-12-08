@@ -56,6 +56,9 @@ param smtpHost string = ''
 param smtpPort string = '587'
 param smtpUsername string = ''
 
+@description('Your public IP, only for the one-off database bootstrap. Leave empty afterwards: the database then has no public access.')
+param adminIpAddress string = ''
+
 var suffix = uniqueString(resourceGroup().id)
 var registryName = '${namePrefix}acr${suffix}'
 var vaultName = '${namePrefix}-kv-${take(suffix, 6)}'
@@ -71,6 +74,11 @@ module monitoring 'modules/monitoring.bicep' = {
 module identity 'modules/identity.bicep' = {
   name: 'identity'
   params: { location: location, namePrefix: namePrefix, githubRepo: githubRepo }
+}
+
+module network 'modules/network.bicep' = {
+  name: 'network'
+  params: { location: location, namePrefix: namePrefix }
 }
 
 module registry 'modules/registry.bicep' = {
@@ -116,6 +124,8 @@ module storage 'modules/storage.bicep' = {
     storageName: storageName
     // The worker reads the CVs and writes the reports.
     blobContributorPrincipalIds: [identity.outputs.api.principalId, identity.outputs.worker.principalId]
+    endpointSubnetId: network.outputs.endpointsSubnetId
+    dnsZoneId: network.outputs.blobDnsZoneId
   }
 }
 
@@ -125,6 +135,9 @@ module postgres 'modules/postgres.bicep' = {
     location: location
     serverName: serverName
     databaseName: databaseName
+    endpointSubnetId: network.outputs.endpointsSubnetId
+    dnsZoneId: network.outputs.postgresDnsZoneId
+    adminIpAddress: adminIpAddress
   }
 }
 
@@ -134,6 +147,7 @@ module apps 'modules/containerapps.bicep' = if (deployApps) {
   params: {
     location: location
     namePrefix: namePrefix
+    infrastructureSubnetId: network.outputs.appsSubnetId
     workspaceName: monitoring.outputs.workspaceName
     registryServer: registry.outputs.loginServer
     vaultName: keyvault.outputs.vaultName

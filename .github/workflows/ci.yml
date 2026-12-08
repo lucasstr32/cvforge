@@ -110,6 +110,19 @@ jobs:
       - name: Build the api image
         run: docker build --build-arg "GIT_SHA=${{ github.sha }}" apps/api
 
+  infra:
+    name: Compile the Bicep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # az is preinstalled on the runner. No Azure sign-in: this only proves the templates compile,
+      # because they are never deployed from CI.
+      - name: Compile infra/main.bicep
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+
   gitleaks:
     name: Secret scan
     runs-on: ubuntu-latest

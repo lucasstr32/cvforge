@@ -1,9 +1,12 @@
 // Container Apps environment, the web app (public), the api (internal), the worker (no ingress)
 // and the manual migrations job. Each runs as its own identity. Secrets are Key Vault references,
 // non-secrets are plain environment variables. Every app runs in single-revision mode.
+// The environment runs inside the VNet, so the apps reach Postgres and Blob Storage privately.
 
 param location string
 param namePrefix string
+@description('The delegated subnet the environment runs in.')
+param infrastructureSubnetId string
 param workspaceName string
 param registryServer string
 param vaultName string
@@ -55,10 +58,14 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existin
   name: workspaceName
 }
 
+// An existing environment cannot join a VNet in place: it must be recreated (docs/deployment.md).
 resource environment_ 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: '${namePrefix}-env'
   location: location
   properties: {
+    // internal false keeps the web app public; the api ingress stays internal to the environment.
+    vnetConfiguration: { infrastructureSubnetId: infrastructureSubnetId, internal: false }
+    workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
@@ -75,6 +82,7 @@ resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${api.id}': {} } }
   properties: {
     managedEnvironmentId: environment_.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       // Internal: reachable from the web app inside the environment, not from the internet.
@@ -127,6 +135,7 @@ resource webApp 'Microsoft.App/containerApps@2024-03-01' = {
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${web.id}': {} } }
   properties: {
     managedEnvironmentId: environment_.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: { external: true, targetPort: webReal ? 3000 : 80, allowInsecure: false }
@@ -168,6 +177,7 @@ resource workerApp 'Microsoft.App/containerApps@2024-03-01' = {
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${worker.id}': {} } }
   properties: {
     managedEnvironmentId: environment_.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       registries: [{ server: registryServer, identity: worker.id }]
@@ -216,6 +226,7 @@ resource migrationsJob 'Microsoft.App/jobs@2024-03-01' = {
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${migrator.id}': {} } }
   properties: {
     environmentId: environment_.id
+    workloadProfileName: 'Consumption'
     configuration: {
       triggerType: 'Manual'
       replicaTimeout: 600
