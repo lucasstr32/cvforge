@@ -6,16 +6,19 @@ The project was built against a small model quota, so every call is budgeted (`r
 
 ## Retries
 
-| Failure                        | Retried                                   | Then                                              |
-| ------------------------------ | ----------------------------------------- | ------------------------------------------------- |
-| 429                            | yes, `Retry-After` or backoff with jitter | `AI_BUSY`                                         |
-| 5xx, connection error, timeout | yes, backoff                              | `AI_BUSY`                                         |
-| Daily request quota used up    | no                                        | `AI_DAILY_LIMIT`                                  |
-| Content filter                 | no                                        | `AI_REJECTED_CONTENT`                             |
-| Bad credentials                | no                                        | `AI_UNAVAILABLE`                                  |
-| Answer that fails validation   | once, with the errors                     | `EXTRACTION_INVALID` or `TEMPLATE_NOT_UNDERSTOOD` |
+| Failure                        | Retried                                                        | Then                      |
+| ------------------------------ | -------------------------------------------------------------- | ------------------------- |
+| 429                            | yes, `Retry-After` or backoff with jitter                      | `AI_BUSY`                 |
+| 5xx, connection error, timeout | yes, backoff                                                   | `AI_BUSY`                 |
+| Daily request quota used up    | no                                                             | `AI_DAILY_LIMIT`          |
+| Content filter                 | no                                                             | `AI_REJECTED_CONTENT`     |
+| Bad credentials                | no                                                             | `AI_UNAVAILABLE`          |
+| CV extraction fails validation | once, with the errors                                          | `EXTRACTION_INVALID`      |
+| Template map fails validation  | up to 3 rounds of a fresh call and 2 repairs, at most 10 calls | `TEMPLATE_NOT_UNDERSTOOD` |
 
 When the retries inside a job run out, the job is queued again later, up to 3 attempts. A storage or database error that may pass by itself (a lost connection, a timeout, a 429 or 5xx from Blob Storage) is retried the same way; if it never passes, the job ends as `INTERNAL`.
+
+A template map repair sends back the invalid map and its errors when the request limit has room for it, otherwise the errors alone. A truncated or non-JSON answer ends its round and the next round starts fresh. The first valid map gets one review call; if the review fails in any way the valid map is kept. `TEMPLATE_ANALYSIS_MAX_CALLS` sets the call cap. A Manager can retry a failed analysis from the review page, which queues the same file again.
 
 The per-minute 429 stays `AI_BUSY` and waits for the delay the server gives. The per-day quota is not retried.
 

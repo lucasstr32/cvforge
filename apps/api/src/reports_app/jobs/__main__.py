@@ -13,6 +13,7 @@ Before the loop starts, anything left without a job by an earlier crash is faile
 It runs `generate_report` and `analyze_template`.
 """
 
+import dataclasses
 import os
 import signal
 import socket
@@ -36,6 +37,7 @@ from reports_app.storage.factory import make_blob_store
 from reports_core.llm.config import LlmSettings
 from reports_core.llm.gateway import make_gateway
 from reports_core.llm.limits import CallLimits
+from reports_core.template.analyzer import DEFAULT_BUDGET, AnalysisBudget
 
 
 class Stoppable(Protocol):
@@ -51,6 +53,19 @@ def new_worker_id() -> str:
     return f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
 
 
+def _analysis_budget(env: Mapping[str, str]) -> AnalysisBudget:
+    value = env.get("TEMPLATE_ANALYSIS_MAX_CALLS")
+    if not value:
+        return DEFAULT_BUDGET
+    try:
+        max_calls = int(value)
+    except ValueError:
+        max_calls = 0
+    if max_calls <= 0:
+        raise ValueError("TEMPLATE_ANALYSIS_MAX_CALLS must be a whole number above zero")
+    return dataclasses.replace(DEFAULT_BUDGET, max_calls=max_calls)
+
+
 def make_handlers(
     env: Mapping[str, str], make_unit_of_work: Callable[[], UnitOfWork]
 ) -> list[JobHandler]:
@@ -58,9 +73,19 @@ def make_handlers(
     settings = LlmSettings.from_env(env)
     gateway = make_gateway(settings)
     limits = CallLimits.from_settings(settings)
+    budget = _analysis_budget(env)
+    # A second model that reviews the template analysis. It is a gateway of its own, so it has
+    # its own per-minute token budget (the quota of a Gemini model is per model anyway).
+    reviewer = None
+    if settings.provider == "gemini" and settings.gemini_review_model:
+        reviewer = make_gateway(
+            dataclasses.replace(settings, gemini_model=settings.gemini_review_model)
+        )
     return [
         GenerateReportHandler(make_unit_of_work, store, gateway, limits=limits),
-        AnalyzeTemplateHandler(make_unit_of_work, store, gateway, limits=limits),
+        AnalyzeTemplateHandler(
+            make_unit_of_work, store, gateway, limits=limits, budget=budget, reviewer=reviewer
+        ),
     ]
 
 

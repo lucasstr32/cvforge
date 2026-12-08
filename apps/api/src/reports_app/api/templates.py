@@ -149,4 +149,11 @@ def templates_router(service: TemplateService, upload_limiter: RateLimiter) -> A
         version = service.cancel(template_id, user)
         return TemplateStatusOut(id=version.id, status=version.status)
 
+    @router.post("/templates/{template_id}/retry")
+    def retry_template(
+        template_id: UUID, user: Annotated[CurrentUser, Depends(manager_only)]
+    ) -> TemplateStatusOut:
+        version = service.retry(template_id, user)
+        return TemplateStatusOut(id=version.id, status=version.status)
+
     return router
