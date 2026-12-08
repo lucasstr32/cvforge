@@ -1,0 +1,62 @@
+"""The one error type the gateway raises. Codes are the core-side strings."""
+
+from collections.abc import Mapping
+from typing import Literal
+
+ErrorCode = Literal[
+    "AI_BUSY",
+    "AI_REJECTED_CONTENT",
+    "AI_UNAVAILABLE",
+    "INTERNAL",
+    "INVALID_OUTPUT",
+    "TOO_LARGE",
+]
+
+
+class LlmError(Exception):
+    def __init__(
+        self,
+        code: ErrorCode,
+        status: int | None = None,
+        retry_after: float | None = None,
+        detail: str | None = None,
+    ) -> None:
+        # `detail` is for diagnosis: status words and numbers only, never prompt or answer text.
+        super().__init__(f"{code} ({detail})" if detail else code)
+        self.code = code
+        self.status = status
+        self.retry_after = retry_after
+        self.detail = detail
+
+
+def classify_http_error(
+    status: int, headers: Mapping[str, str], error_code: str | None = None
+) -> LlmError:
+    """Turn an HTTP error reply into an LlmError (table in doc 06).
+
+    A connection error or a timeout has no reply: the client raises LlmError("AI_BUSY") itself.
+    """
+    if status == 429 or status >= 500:
+        return LlmError("AI_BUSY", status, _retry_after_seconds(headers))
+    if status in (401, 403):
+        return LlmError("AI_UNAVAILABLE", status)
+    if status == 400 and error_code == "content_filter":
+        return LlmError("AI_REJECTED_CONTENT", status)
+    return LlmError("INTERNAL", status, detail=f"http={status} code={error_code or 'none'}")
+
+
+def _retry_after_seconds(headers: Mapping[str, str]) -> float | None:
+    """`retry-after-ms` is more precise, so it wins. HTTP dates are not supported."""
+    lowered = {name.lower(): value for name, value in headers.items()}
+    if "retry-after-ms" in lowered:
+        milliseconds = _to_number(lowered["retry-after-ms"])
+        return None if milliseconds is None else milliseconds / 1000
+    return _to_number(lowered.get("retry-after"))
+
+
+def _to_number(value: str | None) -> float | None:
+    try:
+        number = float(value) if value is not None else None
+    except ValueError:
+        return None
+    return number if number is not None and number >= 0 else None

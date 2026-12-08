@@ -1,0 +1,94 @@
+"""make_gateway: replay unless live is asked for, and live refuses to start half-configured."""
+
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from reports_core.llm.config import LlmSettings
+from reports_core.llm.gateway import ResilientGateway, make_gateway
+from reports_core.llm.replay import CassetteMissingError, RecordingLlmClient, ReplayLlmClient
+from reports_core.llm.types import TextPart
+
+
+def live_settings(
+    endpoint: str | None = "https://example.test",
+    deployment: str | None = "my-deployment",
+) -> LlmSettings:
+    return LlmSettings(mode="live", endpoint=endpoint, deployment=deployment)
+
+
+def test_the_default_is_a_replay_client_that_never_touches_the_network(tmp_path: Path) -> None:
+    gateway = make_gateway(LlmSettings(cassette_dir=tmp_path))
+
+    assert isinstance(gateway, ReplayLlmClient)
+    with pytest.raises(CassetteMissingError):  # an empty cassette folder: nothing to answer with
+        gateway.structured(
+            instructions="x",
+            inputs=[TextPart("y")],
+            schema={},
+            schema_name="s",
+            max_output_tokens=10,
+        )
+
+
+def test_live_with_everything_set_gives_the_resilient_gateway(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fake-key-for-tests")
+    gateway = make_gateway(replace(live_settings(), reasoning_effort="minimal"))
+    assert isinstance(gateway, ResilientGateway)
+    assert gateway._inner._reasoning_effort == "minimal"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("missing", ["endpoint", "deployment"])
+def test_live_without_an_endpoint_or_deployment_is_refused(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fake-key-for-tests")
+    with pytest.raises(ValueError, match="AZURE_OPENAI_ENDPOINT"):
+        make_gateway(live_settings(**{missing: None}))
+
+
+def test_live_without_a_key_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="API key"):
+        make_gateway(live_settings())
+
+
+def test_record_wraps_the_live_gateway_in_the_recorder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fake-key-for-tests")
+    settings = LlmSettings(
+        mode="record", endpoint="https://example.test", deployment="d", cassette_dir=tmp_path
+    )
+    gateway = make_gateway(settings)
+    assert isinstance(gateway, RecordingLlmClient)
+    assert isinstance(gateway._inner, ResilientGateway)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_replay_without_a_cassette_folder_reads_the_synthetic_one() -> None:
+    gateway = make_gateway(LlmSettings())
+    assert isinstance(gateway, ReplayLlmClient)
+    assert gateway._dir == Path("fixtures/synthetic/cassettes")  # pyright: ignore[reportPrivateUsage]
+
+
+def test_record_without_an_explicit_cassette_folder_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # LLM_MODE=record left in an env file must not quietly save an app or real-CV run into
+    # the committable synthetic folder: the recording command has to name its folder.
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fake-key-for-tests")
+    settings = LlmSettings(mode="record", endpoint="https://example.test", deployment="d")
+    with pytest.raises(ValueError, match="cassette folder"):
+        make_gateway(settings)
+
+
+def test_record_without_a_key_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("AZURE_OPENAI_API_KEY", raising=False)
+    settings = LlmSettings(
+        mode="record", endpoint="https://example.test", deployment="d", cassette_dir=tmp_path
+    )
+    with pytest.raises(ValueError, match="API key"):
+        make_gateway(settings)
