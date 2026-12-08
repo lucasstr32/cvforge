@@ -85,6 +85,12 @@ describe("failureMessage", () => {
 });
 
 describe("actionMessage", () => {
+  it("says the file is over 2 MB when the request is too large", () => {
+    expect(actionMessage("REQUEST_TOO_LARGE")).toBe(
+      "This file is larger than 2 MB. Please upload a smaller PDF.",
+    );
+  });
+
   it("words the known codes", () => {
     expect(actionMessage("INVALID_STATE")).toContain("being made");
     expect(actionMessage("UNSUPPORTED_FILE")).toBe("This file is not a PDF.");

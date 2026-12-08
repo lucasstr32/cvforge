@@ -93,7 +93,8 @@ const ACTION_MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "Your session has ended. Sign in again.",
   UNSUPPORTED_FILE: "This file is not a PDF.",
   FILE_TOO_LARGE: "This file is larger than 2 MB. Please upload a smaller PDF.",
-  REQUEST_TOO_LARGE: "This file is too large to upload.",
+  REQUEST_TOO_LARGE:
+    "This file is larger than 2 MB. Please upload a smaller PDF.",
   STORAGE_UNAVAILABLE: "The file could not be saved. Please try again.",
 };
 

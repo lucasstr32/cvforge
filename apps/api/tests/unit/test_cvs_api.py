@@ -151,18 +151,14 @@ def test_a_pin_left_over_from_before_does_not_let_an_upload_through_without_a_ve
     assert response.json()["code"] == "NO_TEMPLATE"
 
 
-def test_the_61st_file_in_ten_minutes_is_429_and_another_user_is_not_affected(
+def test_many_batches_of_ten_files_from_one_user_are_all_accepted(
     client: TestClient, position: Position
 ) -> None:
     url = f"/positions/{position.id}/cvs"
-    for batch in range(6):
-        batch_files = files(*[pdf(f"{batch}-{i}") for i in range(10)])
-        assert client.post(url, files=batch_files).status_code == 202
+    accepted = 0
+    for batch in range(7):
+        response = client.post(url, files=files(*[pdf(f"{batch}-{i}") for i in range(10)]))
+        assert response.status_code == 202
+        accepted += len(response.json()["accepted"])
 
-    response = client.post(url, files=files(pdf("last")))
-
-    assert response.status_code == 429
-    assert response.json()["code"] == "RATE_LIMITED"
-    assert int(response.headers["Retry-After"]) > 0
-    other = client.post(url, files=files(pdf("m")), headers={"Authorization": "Bearer manager"})
-    assert other.status_code == 202
+    assert accepted == 70

@@ -19,7 +19,6 @@ from reports_app.api.error_responses import (
     validation_error_response,
 )
 from reports_app.api.positions import positions_router
-from reports_app.api.rate_limit import RateLimiter
 from reports_app.api.request_log import RequestLogMiddleware
 from reports_app.api.templates import templates_router
 from reports_app.auth.dev import dev_validator
@@ -79,19 +78,11 @@ def create_app(
         candidates_router(
             CandidateService(new_uow, store),
             RegenerationService(new_uow),
-            # Per user: 60 files in 10 minutes (doc 03).
-            RateLimiter(limit=60, window_seconds=10 * 60),
         )
     )
     app.include_router(deletion_router(DeletionService(new_uow, store)))
     app.include_router(downloads_router(ReportDownloadService(new_uow), store))
-    app.include_router(
-        templates_router(
-            TemplateService(new_uow, store),
-            # Per user: 5 template uploads in an hour (doc 03).
-            RateLimiter(limit=5, window_seconds=60 * 60),
-        )
-    )
+    app.include_router(templates_router(TemplateService(new_uow, store)))
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

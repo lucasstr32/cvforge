@@ -103,7 +103,9 @@ MESSAGES: dict[ErrorCode, str] = {
         "Check the form: a job title and a hiring company are needed, each up to 200 characters."
     ),
     ErrorCode.TOO_MANY_FILES: "Upload at most 10 files at a time.",
-    ErrorCode.REQUEST_TOO_LARGE: "This file is too large to upload.",
+    ErrorCode.REQUEST_TOO_LARGE: (
+        "This upload is too large. Upload at most 10 PDFs of up to 2 MB each."
+    ),
     ErrorCode.STORAGE_UNAVAILABLE: "The file could not be saved. Please try again.",
     ErrorCode.INTERNAL: (
         "Something went wrong on our side. Please try again; reference: {correlation_id}."

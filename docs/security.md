@@ -4,14 +4,14 @@ CVs are personal data and uploaded files are hostile until proven otherwise.
 
 ## Threats and controls
 
-| Threat                 | Controls                                                                 |
-| ---------------------- | ------------------------------------------------------------------------ |
-| Secret leakage         | Server-side secrets only, gitleaks locally and in CI, Key Vault, OIDC    |
-| Privilege escalation   | Role guard on every route, enforced by a test that enumerates routes     |
-| Personal data exposure | Private blobs, downloads streamed by the API, scrubbed logs              |
-| Malicious uploads      | Strict validation, hardened XML parsing, sandboxed PDF process           |
-| Prompt injection       | Content treated as data, structured outputs, no tools, schema validation |
-| Brute force and abuse  | Rate limits, token budget, hashed single-use links                       |
+| Threat                 | Controls                                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| Secret leakage         | Server-side secrets only, gitleaks locally and in CI, Key Vault, OIDC                              |
+| Privilege escalation   | Role guard on every route, enforced by a test that enumerates routes                               |
+| Personal data exposure | Private blobs, downloads streamed by the API, scrubbed logs                                        |
+| Malicious uploads      | Strict validation, hardened XML parsing, sandboxed PDF process                                     |
+| Prompt injection       | Content treated as data, structured outputs, no tools, schema validation                           |
+| Brute force and abuse  | Sign-in, reset and invitation rate limits, upload size caps, token budget, hashed single-use links |
 
 ## Authentication and authorisation
 
@@ -52,4 +52,4 @@ The instructions state that the document is data. Document content goes in delim
 
 ## Web
 
-`HttpOnly`, `SameSite=Lax` session cookies; HSTS, a Content Security Policy, `nosniff` and `frame-ancestors 'none'`. Rate limits are held in memory per API replica; a shared store would be needed to scale out.
+`HttpOnly`, `SameSite=Lax` session cookies; HSTS, a Content Security Policy, `nosniff` and `frame-ancestors 'none'`. Rate limits cover sign-in, password reset and set, and invitations; uploads are bounded by file size, files per batch, page count and the AI token budget. Rate limits are held in memory per API replica; a shared store would be needed to scale out.

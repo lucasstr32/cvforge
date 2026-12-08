@@ -6,7 +6,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, UploadFile
 from pydantic import BaseModel
 
-from reports_app.api.rate_limit import RateLimiter
 from reports_app.auth.guard import require_role
 from reports_app.auth.models import CurrentUser, Role
 from reports_app.errors import ErrorCode, invalid_input
@@ -41,9 +40,7 @@ class UploadOut(BaseModel):
     rejected: list[RejectedOut]
 
 
-def candidates_router(
-    service: CandidateService, regeneration: RegenerationService, upload_limiter: RateLimiter
-) -> APIRouter:
+def candidates_router(service: CandidateService, regeneration: RegenerationService) -> APIRouter:
     both_roles = require_role(Role.CONSULTANT, Role.MANAGER)
     router = APIRouter()
 
@@ -53,7 +50,6 @@ def candidates_router(
         files: list[UploadFile],
         user: Annotated[CurrentUser, Depends(both_roles)],
     ) -> UploadOut:
-        upload_limiter.check(user.oid, cost=len(files))
         uploads = [CvUpload(f.file, f.filename) for f in files]
         result = service.add_from_uploads(position_id, uploads, user)
         return UploadOut(
@@ -67,13 +63,11 @@ def candidates_router(
         files: list[UploadFile],
         user: Annotated[CurrentUser, Depends(both_roles)],
     ) -> CvUpdatedOut:
-        upload_limiter.check(user.oid, cost=len(files))
         if len(files) != 1:
             raise invalid_input()
         upload = CvUpload(files[0].file, files[0].filename)
         return CvUpdatedOut(candidate_id=service.update_cv(candidate_id, upload))
 
-    # Regenerate has no HTTP limit: the token budget caps model use.
     @router.post("/candidates/{candidate_id}/regenerate", status_code=202)
     def regenerate(
         candidate_id: UUID, user: Annotated[CurrentUser, Depends(both_roles)]
