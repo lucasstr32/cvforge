@@ -1,0 +1,96 @@
+# CVForge
+
+**Turn a stack of CVs into client-ready Word reports, using your own template, without letting the AI touch your design.**
+
+[![CI](https://github.com/lucasstr32/cvforge/actions/workflows/ci.yml/badge.svg)](https://github.com/lucasstr32/cvforge/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
+A full-stack AI document automation platform for recruitment teams. A Manager uploads any `.docx` report template; the system works out where the data goes. Consultants upload PDF CVs and download finished reports that look exactly like the template.
+
+## What makes it interesting
+
+| Problem                                              | Solution                                                                                                  | Code                                                             |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Templates change and nobody wants a developer for it | The model classifies the template into a map, code validates it, a human confirms it                      | [template/](apps/api/src/reports_core/template)                  |
+| AI output can wreck formatting                       | The model only returns data. The renderer clones the template's XML and tests prove the rest is identical | [rendering/](apps/api/src/reports_core/rendering)                |
+| LLM tests are slow, costly and flaky                 | One gateway with record and replay: the whole suite runs offline with no API key                          | [llm/](apps/api/src/reports_core/llm)                            |
+| Model quotas are small                               | Token estimation, a rolling per-minute budget, and retries that respect `Retry-After`                     | [token_budget.py](apps/api/src/reports_core/llm/token_budget.py) |
+| Uploaded files are hostile                           | Zip bomb, macro and XXE checks; PDFs parsed in a locked-down child process                                | [docx_safety.py](apps/api/src/reports_core/docx_safety.py)       |
+| Long AI jobs must survive crashes                    | A Postgres job queue with leases, idempotency keys and compare-and-set status changes                     | [jobs/](apps/api/src/reports_app/jobs)                           |
+| CVs are personal data                                | Role guard on every route, append-only audit log, logs that are tested never to leak                      | [docs/security.md](docs/security.md)                             |
+
+## How it works
+
+```mermaid
+graph LR
+  T[Word template] --> O[Outline] --> C[AI classifies blocks] --> V[Validate] --> R[Manager confirms]
+  R --> S[Extraction schema]
+  CV[PDF CV] --> P[Sandboxed read] --> E[AI extracts to schema]
+  S --> E
+  E --> D[Deterministic render] --> OUT[Word report]
+```
+
+**Stack:** Next.js and TypeScript · FastAPI and Python 3.12 · PostgreSQL · Blob Storage · Azure OpenAI · Docker · Bicep on Azure Container Apps · GitHub Actions with OIDC.
+
+## Try it in one minute, no API key
+
+Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/). Recorded model answers for the synthetic files are included.
+
+```bash
+git clone https://github.com/lucasstr32/cvforge.git
+cd cvforge/apps/api
+uv sync
+LLM_CASSETTE_DIR=../../fixtures/synthetic/cassettes uv run python -m reports_core generate \
+  --template ../../fixtures/synthetic/templates/base.docx \
+  --cv ../../fixtures/synthetic/cvs/multi-position.pdf \
+  --position-title "Senior Data Engineer" --client "Northwind Inc" \
+  --out report.docx
+```
+
+Open `report.docx`.
+
+## Run the whole app
+
+Needs Docker with Compose v2, Node 22, Python 3.12+ and `uv`.
+
+1. `npm ci && (cd apps/api && uv sync)`
+2. Copy `.env.tpl` to `.env` and fill it in. Use random values of 32+ characters for passwords and secrets. Database URLs carry no password:
+
+   | When       | Variables                                                                                                                                                        |
+   | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Always     | `DB_ADMIN_PASSWORD`, `DB_PASSWORD`, `DB_MIGRATIONS_PASSWORD`, `AUTH_SECRET`, `AUTH_TOKEN_SECRET`, `AUTH_BOOTSTRAP_CODE`                                          |
+   | Always     | `DATABASE_URL=postgresql+psycopg://reports_app@127.0.0.1:5432/reports`<br>`DATABASE_MIGRATIONS_URL=postgresql+psycopg://reports_migrator@127.0.0.1:5432/reports` |
+   | Real model | `LLM_MODE=live`, `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_KEY`                                                                      |
+
+3. `scripts/run-local.sh`, then open <http://localhost:3000/setup> with your setup code. Emails are written to a local folder printed at startup.
+4. Upload `fixtures/synthetic/templates/base.docx`, confirm it, create a position and upload a CV from `fixtures/synthetic/cvs/`.
+
+## Quality
+
+- **1,700+ automated tests** across the core library, API and web app, including byte-level document fidelity checks.
+- Lint, strict type checks, architecture boundary checks, image builds and secret scanning in CI.
+
+```bash
+npm run lint && npm run typecheck && npm run test:unit
+```
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Security and privacy](docs/security.md) · [Testing](docs/testing.md) · [Error handling](docs/error-handling.md) · [Deployment](docs/deployment.md)
+
+## Known limits and next steps
+
+- Template analysis can fail on some designs and succeed on a retry; a multi-round analysis with a reviewer pass is next.
+- Postgres and Storage use public endpoints behind Entra authentication; private networking is next.
+- Integration and migration tests are not yet in CI.
+- One worker and an in-memory token budget: scaling out needs a shared limiter.
+
+## About
+
+Born from a technical challenge, anonymised and developed further as a portfolio project. All names, templates and CVs in this repository are invented.
+
+## Licence
+
+[MIT](LICENSE)

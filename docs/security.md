@@ -1,0 +1,55 @@
+# Security and privacy
+
+CVs are personal data and uploaded files are hostile until proven otherwise.
+
+## Threats and controls
+
+| Threat                 | Controls                                                                 |
+| ---------------------- | ------------------------------------------------------------------------ |
+| Secret leakage         | Server-side secrets only, gitleaks locally and in CI, Key Vault, OIDC    |
+| Privilege escalation   | Role guard on every route, enforced by a test that enumerates routes     |
+| Personal data exposure | Private blobs, downloads streamed by the API, scrubbed logs              |
+| Malicious uploads      | Strict validation, hardened XML parsing, sandboxed PDF process           |
+| Prompt injection       | Content treated as data, structured outputs, no tools, schema validation |
+| Brute force and abuse  | Rate limits, token budget, hashed single-use links                       |
+
+## Authentication and authorisation
+
+- Email and password accounts with two roles, `Consultant` and `Manager`. No open sign-up: a one-time setup code creates the first Manager, who invites everyone else.
+- Passwords are hashed with scrypt and a random salt. Common passwords and simple patterns are refused. An unknown email takes the same time and gets the same answer as a wrong password.
+- Invitation and reset links carry their secret after the `#`, so it reaches no server log. Only its SHA-256 is stored, and a link works once.
+- The API signs short-lived tokens, and loads the account on every request: a block or password change takes effect immediately.
+- Hiding a button in the UI is cosmetic. The API decides.
+- Deletions, template changes and report downloads are written to an audit log that the application can append to but not change. Entries hold ids only.
+
+## Personal data
+
+- Blob names are UUIDs, never file names, and nothing has a public URL.
+- Logs carry ids and error codes only, through an allow-list and a scrubbing filter. A test runs a synthetic CV through the pipeline and checks that nothing from it is logged.
+- Only the CV and the schema are sent to the model: no position, consultant or other candidate data.
+- Deleting a candidate or position removes its rows and files. Database backups keep deleted data until they expire.
+- The repository holds invented people only.
+
+## Upload validation
+
+| Check          | CV (PDF)                            | Template (DOCX)                                      |
+| -------------- | ----------------------------------- | ---------------------------------------------------- |
+| Size           | at most 2 MB, 10 files              | at most 5 MB                                         |
+| Type           | magic bytes, not extension          | zip with a Word main document                        |
+| Active content | never executed                      | macros, ActiveX and OLE objects rejected             |
+| External links | -                                   | rejected, hyperlinks excepted                        |
+| Zip bombs      | -                                   | limits on entries, size and compression ratio        |
+| XML            | -                                   | no entities, DTDs or network; any `DOCTYPE` rejected |
+| Pages          | at most 7, encrypted files rejected | -                                                    |
+
+## PDF parsing in isolation
+
+PDFs are read by pypdfium2 in a separate process with an empty environment, time, memory and CPU limits, no file writes, and an audit hook that blocks sockets and new processes. Only text and page images come back. A crash becomes a normal error and leaves the worker running. Container-level network isolation is a possible next step.
+
+## Prompt injection
+
+The instructions state that the document is data. Document content goes in delimited input parts, never into the instructions. The model has no tools, so an injected sentence can at most change a value, and every value is validated and inserted as plain text. A synthetic CV with injection text is part of the test suite.
+
+## Web
+
+`HttpOnly`, `SameSite=Lax` session cookies; HSTS, a Content Security Policy, `nosniff` and `frame-ancestors 'none'`. Rate limits are held in memory per API replica; a shared store would be needed to scale out.
