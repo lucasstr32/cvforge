@@ -1,0 +1,39 @@
+b0 document [bracketed] 0:"[Candidate Name]"{b}
+b1 document [bracketed] 0:"[Job Title]"
+b2 document [bracketed] 0:"This profile is confidential and was prepared for [Client Name] only. Please do not share it with anyone outside [Client Name]."
+b3 document [mask,label_tab] 0:"Date:\tXXXX-XX"
+b4 document [label_tab,bracketed] 0:"Prepared by:\t[Consultant Email]"
+b5 document [heading_like] 0:"Personal details"{b}
+b6 document [label_tab] 0:"Residence:\t"
+b7 document [label_tab] 0:"Birth year:\t"
+b8 document [label_tab] 0:"Languages:\t"
+b9 document [label_tab] 0:"Family status:\t"
+b10 document [label_tab] 0:"Education level:\t"
+b11 document [label_tab] 0:"Availability:\t"
+b12 document [label_tab] 0:"Notice period:\t"
+b13 document [label_tab] 0:"Driving licence:\t"
+b14 document [heading_like] 0:"Education"{b}
+b15 document [mask,label_tab] 0:"XXXX\t"
+b16 document [mask,label_tab,repeats=b15] 0:"XXXX\t"
+b17 document [heading_like] 0:"Certifications"{b}
+b18 document [mask,label_tab,repeats=b16] 0:"XXXX\t"
+b19 document [mask,label_tab,repeats=b18] 0:"XXXX\t"
+b20 document [heading_like] 0:"Board roles"{b}
+b21 document [mask,label_tab,repeats=b19] 0:"XXXX\t"
+b22 document [mask,label_tab,repeats=b21] 0:"XXXX\t"
+b23 document [heading_like] 0:"Publications"{b}
+b24 document [mask,label_tab,repeats=b22] 0:"XXXX\t"
+b25 document [mask,label_tab,repeats=b24] 0:"XXXX\t"
+b26 document [heading_like] 0:"Current position"{b}
+b27 document [label_tab] 0:"Employer:\t"
+b28 document [label_tab] 0:"Role:\t"
+b29 document [heading_like] 0:"Career"{b}
+b30 document [mask,label_tab,bracketed] 0:"XXXX-XX - XXXX-XX\t" 1:"[Company Name]"{b}
+b31 document [] 0:"Short description of company"{i,g}
+b32 document [mask,label_tab,bracketed] 0:"XXXX-XX - XXXX-XX\t[Position]"
+b33 document [mask,label_tab,bracketed] 0:"XXXX-XX - XXXX-XX\t[Company Name]. [Position]"
+b34 document [mask,bracketed] 0:"[Company Name]: [Position], XXXX-XX - XXXX-XX"
+b35 document [heading_like] 0:"Comments"{b}
+b36 document [bracketed] 0:"[Consultant: write your comments here]"{i}
+b37 header [bracketed] 0:"Confidential - [Candidate Name]"
+b38 footer [has_field] 0:"1"{x}
