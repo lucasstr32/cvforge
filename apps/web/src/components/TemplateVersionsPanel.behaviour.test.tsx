@@ -2,6 +2,9 @@
 import { act, Activity } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 import { POLL_INTERVAL_MS } from "../lib/template-review-client";
 import type { TemplateVersion } from "../lib/templates";
 import { TemplateVersionsPanel } from "./TemplateVersionsPanel";
@@ -42,6 +45,7 @@ beforeEach(() => {
   };
   refusal = undefined;
   sent = [];
+  push.mockReset();
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (init.method === undefined || init.method === "GET")
       return Response.json(server);
@@ -78,6 +82,12 @@ beforeEach(() => {
         v.id === id ? { ...v, status: "analyzing", note: null } : v,
       );
       return Response.json({ id, status: "analyzing" });
+    }
+    if (url.endsWith("/confirm")) {
+      server = server.map((v) =>
+        v.id === id ? { ...v, status: "confirmed", number: 3 } : v,
+      );
+      return Response.json({ id, number: 3 });
     }
     server = server.filter((v) => url !== `/api/templates/${v.id}`);
     return new Response(null, { status: 204 });
@@ -120,6 +130,27 @@ describe("TemplateVersionsPanel", () => {
     expect(container.textContent).toContain("Ready to review");
   });
 
+  it("opens the page of a template with its Details button", async () => {
+    server = [IN_USE, EARLIER, version("new", { status: "pending_review" })];
+    await show();
+
+    await press("Details of version 1");
+
+    expect(push).toHaveBeenCalledExactlyOnceWith("/templates/v1");
+    expect(container.querySelector('a[aria-label^="View"]')).toBeNull();
+  });
+
+  it("opens the page of a template that is ready to review with its Review button", async () => {
+    server = [IN_USE, version("new", { status: "pending_review" })];
+    await show();
+
+    await press("Review the template uploaded 2 Jan 2026, 10:00 UTC");
+
+    expect(push).toHaveBeenCalledExactlyOnceWith("/templates/new");
+    expect(sent).toEqual([]); // nothing is confirmed from the list
+    expect(container.querySelector("dialog")).toBeNull();
+  });
+
   it("deletes a version after asking, and says so", async () => {
     server = [IN_USE, EARLIER];
     await show();
@@ -130,8 +161,36 @@ describe("TemplateVersionsPanel", () => {
 
     expect(server).toEqual([IN_USE]);
     expect(container.textContent).toContain("Version 1 was deleted.");
-    expect(container.textContent).not.toContain("Earlier versions");
+    expect(container.querySelector('tr[data-template-id="v1"]')).toBeNull();
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it("activates an earlier version after asking", async () => {
+    server = [IN_USE, EARLIER];
+    await show();
+
+    await press("Use version 1");
+    expect(container.querySelector("dialog")?.textContent).toContain(
+      "Use version 1?",
+    );
+    expect(sent).toEqual([]);
+    await press("Yes, use version 1");
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/^POST \/api\/templates\/v1\/\w+/);
+    expect(container.querySelector("dialog")).toBeNull();
+  });
+
+  it("cannot delete the version in use", async () => {
+    server = [IN_USE, EARLIER];
+    await show();
+
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete version 2"]',
+    );
+    expect(button?.disabled).toBe(true);
+    await press("Delete version 2");
+    expect(container.querySelector("dialog")).toBeNull();
   });
 
   it("keeps the version and the dialog when the deletion is refused", async () => {
@@ -145,7 +204,7 @@ describe("TemplateVersionsPanel", () => {
     expect(
       container.querySelector('[role="alertdialog"]')?.textContent,
     ).toContain("This is in use, so it can't be deleted.");
-    expect(container.textContent).toContain("Earlier versions");
+    expect(container.querySelector('tr[data-template-id="v1"]')).not.toBeNull();
   });
 
   describe("stop and start again", () => {
@@ -169,13 +228,11 @@ describe("TemplateVersionsPanel", () => {
       expect(container.textContent).not.toContain("Couldn't be read");
     });
 
-    it("starts a stopped template again, and keeps watching it", async () => {
+    it("analyses a stopped template again, and keeps watching it", async () => {
       server = [version("new", { status: "failed", note: "STOPPED" }), IN_USE];
       await show();
 
-      await press(
-        "Start the analysis of the template uploaded 2 Jan 2026, 10:00 UTC again",
-      );
+      await press("Analyse the template uploaded 2 Jan 2026, 10:00 UTC again");
       expect(sent).toEqual(["POST /api/templates/new/retry"]);
       expect(container.textContent).toContain("Analysing…");
 
@@ -185,14 +242,29 @@ describe("TemplateVersionsPanel", () => {
       expect(container.textContent).toContain("Ready to review");
     });
 
-    it("offers Start again for a template that failed for another reason, too", async () => {
+    it("keeps a failed template in its own table, with Analyse again and Delete", async () => {
+      server = [version("new", { status: "failed", note: "AI_BUSY" }), IN_USE];
+      await show();
+
+      const second = container.querySelectorAll("table")[1];
+      expect(second.querySelector('tr[data-template-id="new"]')).not.toBeNull();
+      expect(
+        container
+          .querySelectorAll("table")[0]
+          .querySelector('tr[data-template-id="new"]'),
+      ).toBeNull();
+      await press("Analyse the template uploaded 2 Jan 2026, 10:00 UTC again");
+      expect(sent).toEqual(["POST /api/templates/new/retry"]);
+    });
+
+    it("offers Analyse again for a template that failed for another reason, too", async () => {
       server = [version("new", { status: "failed", note: "AI_BUSY" }), IN_USE];
       await show();
 
       expect(container.textContent).toContain("Couldn't be read");
       expect(
-        container.querySelector('button[aria-label$="again"]'),
-      ).not.toBeNull();
+        container.querySelector('button[aria-label$="again"]')?.textContent,
+      ).toBe("Analyse again");
     });
 
     it("tells a refused stop in an error toast, not in a dialog", async () => {

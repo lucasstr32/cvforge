@@ -1,9 +1,13 @@
 /* The looks of a button beyond the plain one in globals.css. One rule for the whole app:
-   - View, edit, delete, download and upload each have one icon, the same everywhere.
+   - Edit, delete, download and upload each have one icon, the same everywhere.
+   - Opening an item's page is the button Details, never an eye.
    - In a row or a card the icon stands alone, with a tooltip and a spoken name that says which
      item it is for. In a page header and a toolbar it comes with words.
    - Actions with no obvious icon (Use this version, Generate again, Stop, Block) are words.
-   - Delete is the last of its row and quiet. Its dialog has the filled red button. */
+   - "Use" actions (Use this version, Use this template) are a brand outline (.useAction).
+   - "Analyse again" is yellow, with a circular arrow (.retryAction).
+   - Delete is the last of its row, quiet, and kept apart from the other actions (.apart). Its
+     dialog has the filled red button. */
 
 /* The main action of a page or a dialog. Submit buttons have this look already. */
 .primary {
@@ -13,6 +17,27 @@
 
 .primary:not(:disabled):hover {
   background: var(--brand-hover);
+}
+
+/* Use this version, Use this template: indigo text and border on a soft brand fill. */
+.useAction {
+  border: 1px solid var(--brand);
+  background: var(--brand-soft);
+  color: var(--on-brand-soft);
+}
+
+.useAction:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+/* Analyse again: yellow, as it asks to try something that did not finish. */
+.retryAction {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.retryAction:not(:disabled):hover {
+  filter: brightness(0.96);
 }
 
 /* The button in a dialog that does what cannot be undone. */
@@ -85,4 +110,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* The last, destructive action of a row: pushed to the far end, after a divider and a wider
+   gap, so a slip of the mouse does not hit it. It wraps the icon button, so the divider is a
+   straight line and not drawn round the circle. In a table cell the row is as wide as the
+   cell, so the auto margin takes the free space; elsewhere the row's gap and the padding
+   are the distance. */
+.apart {
+  display: inline-flex;
+  margin-left: auto;
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--border);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { retryAnalysis } from "../lib/template-review-client";
 import {
   activateTemplate,
@@ -25,6 +26,7 @@ const capital = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
  * template's own page.
  */
 export function TemplateVersionsPanel() {
+  const router = useRouter();
   const [versions, setVersions] = useState<TemplateVersion[] | null>(null);
   const [problem, setProblem] = useState<string>();
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -126,6 +128,7 @@ export function TemplateVersionsPanel() {
         setDone(undefined);
         setFailure(undefined);
       }}
+      onDetails={(id) => router.push(`/templates/${id}`)}
       onConfirm={confirm}
       onStop={(id) => void change(id, true)}
       onStartAgain={(id) => void change(id, false)}

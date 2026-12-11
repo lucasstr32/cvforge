@@ -3,6 +3,9 @@ import {
   dayOf,
   minuteOf,
   isStoppedTemplate,
+  orderVersions,
+  splitVersions,
+  stateOf,
   stopTemplateMessage,
   templateTitle,
   MAX_TEMPLATE_BYTES,
@@ -282,5 +285,89 @@ describe("dayOf and minuteOf", () => {
   it("use the readable formats", () => {
     expect(dayOf("2026-01-02T10:05:00Z")).toBe("2 Jan 2026");
     expect(minuteOf("2026-01-02T10:05:00Z")).toBe("2 Jan 2026, 10:05 UTC");
+  });
+});
+
+describe("stateOf", () => {
+  const base = { status: "confirmed", note: null, in_use: false };
+
+  it.each([
+    [{ ...base, in_use: true }, "in_use", "badgeBrand", "In use"],
+    [base, "not_in_use", "", "Not in use"],
+    [
+      { ...base, status: "pending_review" },
+      "ready",
+      "badgeReady",
+      "Ready to review",
+    ],
+    [{ ...base, status: "analyzing" }, "analysing", "", "Analysing…"],
+    [
+      { ...base, status: "failed", note: "AI_BUSY" },
+      "failed",
+      "badgeFailed",
+      "Couldn't be read",
+    ],
+    [
+      { ...base, status: "failed", note: null },
+      "failed",
+      "badgeFailed",
+      "Couldn't be read",
+    ],
+    [{ ...base, status: "failed", note: "STOPPED" }, "stopped", "", "Stopped"],
+  ])("names %j", (version, kind, badge, text) => {
+    expect(stateOf(version)).toEqual({ kind, badge, text });
+  });
+});
+
+describe("orderVersions", () => {
+  const v = (id: string, uploaded_at: string | null, in_use = false) => ({
+    id,
+    uploaded_at,
+    in_use,
+  });
+
+  it("puts the version in use first, then the newest upload first", () => {
+    const list = [
+      v("old", "2026-01-01T10:00:00Z"),
+      v("new", "2026-03-01T10:00:00Z"),
+      v("used", "2026-02-01T10:00:00Z", true),
+      v("mid", "2026-02-15T10:00:00Z"),
+    ];
+    expect(orderVersions(list).map((x) => x.id)).toEqual([
+      "used",
+      "new",
+      "mid",
+      "old",
+    ]);
+  });
+
+  it("keeps the version in use first even when it is the newest, and leaves the input alone", () => {
+    const list = [
+      v("a", "2026-01-01T10:00:00Z"),
+      v("b", "2026-05-01T10:00:00Z", true),
+    ];
+    expect(orderVersions(list).map((x) => x.id)).toEqual(["b", "a"]);
+    expect(list.map((x) => x.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("splitVersions", () => {
+  const v = (id: string, status: string, note: string | null = null) => ({
+    id,
+    status,
+    note,
+    in_use: false,
+  });
+
+  it("sets apart the templates that failed or were stopped, keeping the order", () => {
+    const { reviewable, unanalysed } = splitVersions([
+      v("a", "confirmed"),
+      v("f", "failed", "AI_BUSY"),
+      v("r", "pending_review"),
+      v("s", "failed", "STOPPED"),
+      v("w", "analyzing"),
+    ]);
+    expect(reviewable.map((x) => x.id)).toEqual(["a", "r", "w"]);
+    expect(unanalysed.map((x) => x.id)).toEqual(["f", "s"]);
   });
 });

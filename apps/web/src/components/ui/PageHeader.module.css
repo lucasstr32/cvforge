@@ -42,3 +42,9 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Two groups of actions, one at each end of a line of their own. */
+.actionsSplit {
+  flex: 1 1 100%;
+  justify-content: space-between;
+}

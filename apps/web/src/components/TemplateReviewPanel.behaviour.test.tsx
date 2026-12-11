@@ -89,7 +89,7 @@ afterEach(() => {
 
 const retryButton = () =>
   [...container.querySelectorAll("button")].find((b) =>
-    b.textContent?.includes("Start again"),
+    b.textContent?.includes("Analyse again"),
   )!;
 
 async function showFailed() {
@@ -230,8 +230,8 @@ describe("TemplateReviewPanel review", () => {
     );
     await act(async () => root.render(page("visible")));
     confirmTemplate.mockResolvedValue({ ok: true, number: 4 });
-    await act(async () => button("Use this template").click());
-    await act(async () => button("Yes, use this template").click());
+    await act(async () => button("Finish review").click());
+    await act(async () => button("Yes, use it").click());
     expect(container.textContent).toContain("version 4 is now in use");
 
     await act(async () => root.render(page("hidden")));
@@ -272,7 +272,7 @@ describe("TemplateReviewPanel stop", () => {
 
     expect(stopTemplate).toHaveBeenCalledWith(ID);
     expect(container.textContent).toContain("The analysis was stopped");
-    expect(container.textContent).toContain("Start again");
+    expect(container.textContent).toContain("Analyse again");
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(fetchReview).toHaveBeenCalledTimes(2); // a new watcher replaced the old one
   });
@@ -285,7 +285,7 @@ describe("TemplateReviewPanel stop", () => {
 
     await act(async () =>
       [...container.querySelectorAll("button")]
-        .find((b) => b.textContent === "Start again")!
+        .find((b) => b.textContent === "Analyse again")!
         .click(),
     );
 

@@ -189,7 +189,7 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
           onClick={props.onRetry}
           disabled={props.busy}
         >
-          {props.busy ? "Starting…" : "Start again"}
+          {props.busy ? "Starting…" : "Analyse again"}
         </button>
         <EditButton
           onClick={() => props.onDialog("details")}
@@ -224,7 +224,7 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
           onClick={props.onRetry}
           disabled={props.busy}
         >
-          {props.busy ? "Starting…" : "Start again"}
+          {props.busy ? "Starting…" : "Analyse again"}
         </button>
         <EditButton
           onClick={() => props.onDialog("details")}
@@ -346,11 +346,28 @@ function Review(
               : `${treeSummary(tree)} Check the sample report, then use the template.`}
           </About>
         }
+        split={!readOnly}
         actions={
-          <>
+          readOnly ? (
             <EditButton onClick={() => props.onDialog("details")} busy={busy} />
-            {!readOnly && (
-              <>
+          ) : (
+            <>
+              {/* Delete is at the far end, so a slip does not hit it. */}
+              <div className={buttons.row} data-group="main">
+                <EditButton
+                  onClick={() => props.onDialog("details")}
+                  busy={busy}
+                />
+                <button
+                  type="button"
+                  className={buttons.primary}
+                  onClick={() => props.onDialog("confirm")}
+                  disabled={busy}
+                >
+                  Finish review
+                </button>
+              </div>
+              <div className={buttons.row} data-group="destructive">
                 <button
                   type="button"
                   className={buttons.quietDanger}
@@ -360,17 +377,9 @@ function Review(
                   <Icon name="trash" />
                   Delete template
                 </button>
-                <button
-                  type="button"
-                  className={buttons.primary}
-                  onClick={() => props.onDialog("confirm")}
-                  disabled={busy}
-                >
-                  Use this template
-                </button>
-              </>
-            )}
-          </>
+              </div>
+            </>
+          )
         }
       />
 
@@ -421,12 +430,12 @@ function Review(
         <Modal labelledBy="dialog-title" onClose={() => props.onDialog(null)}>
           <h2 id="dialog-title">Use this template?</h2>
           <p>
-            New reports will use it from now on. Reports made with another
-            version show as Outdated until you generate them again.
+            New reports will be made with it from now on. Reports made with
+            another version show as Outdated until you generate them again.
           </p>
           <MessageLine error={error} />
           <DialogButtons
-            confirmLabel="Yes, use this template"
+            confirmLabel="Yes, use it"
             busyLabel="Confirming…"
             busy={busy}
             onConfirm={props.onConfirm}

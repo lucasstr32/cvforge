@@ -11,6 +11,8 @@ type PageHeaderProps = {
   back?: { href: string; label: string };
   /** The page's buttons, the main one last. */
   actions?: ReactNode;
+  /** The actions are two groups, on their own line: one at each end, so they are not mixed up. */
+  split?: boolean;
 };
 
 /** The top of every signed-in page, so the title and the main action are always in one place. */
@@ -19,6 +21,7 @@ export function PageHeader({
   description,
   back,
   actions,
+  split = false,
 }: PageHeaderProps) {
   return (
     <header className={styles.header}>
@@ -33,7 +36,13 @@ export function PageHeader({
           <h1>{title}</h1>
           {description && <p className="muted">{description}</p>}
         </div>
-        {actions && <div className={styles.actions}>{actions}</div>}
+        {actions && (
+          <div
+            className={`${styles.actions} ${split ? styles.actionsSplit : ""}`}
+          >
+            {actions}
+          </div>
+        )}
       </div>
     </header>
   );

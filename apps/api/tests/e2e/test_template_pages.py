@@ -48,7 +48,7 @@ def test_a_choice_shows_its_effect_in_the_document(page: Page, web_url: str) -> 
     page.get_by_label("Template file").set_input_files(str(TEMPLATE))
     page.get_by_role("button", name="Upload and analyse").click()
     page.wait_for_url(re.compile(r"/templates/[0-9a-f-]{36}$"))
-    expect(page.get_by_role("button", name="Use this template")).to_be_visible(timeout=WAIT_MS)
+    expect(page.get_by_role("button", name="Finish review")).to_be_visible(timeout=WAIT_MS)
 
     # Playwright looks inside the shadow root the document is drawn in.
     document = page.get_by_role("region", name="Sample report preview")
@@ -87,15 +87,16 @@ def test_a_template_left_during_its_analysis_can_be_found_renamed_and_deleted(
     page.wait_for_url(re.compile(r"/positions$"))
     page.get_by_role("link", name="Templates", exact=True).first.click()
 
-    # Other tests leave templates waiting for review, so this one is found by its link.
-    link = page.locator(f'a[href="{urlsplit(review_url).path}"]')
-    waiting = page.get_by_role("region", name="Not in use yet").get_by_role("listitem")
-    unfinished = waiting.filter(has=link)
-    expect(unfinished).to_have_count(1)
-    expect(unfinished).to_contain_text("Ready to review", timeout=WAIT_MS)  # without a reload
-    unfinished.get_by_role("link", name="View").click()
+    # Other tests leave templates waiting for review, so this one is found by its id.
+    template_id = urlsplit(review_url).path.rsplit("/", 1)[-1]
+    row = page.get_by_role("region", name="Templates").locator(
+        f'tr[data-template-id="{template_id}"]'
+    )
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("Ready to review", timeout=WAIT_MS)  # without a reload
+    row.get_by_role("button", name="Review").click()
     page.wait_for_url(review_url)
-    expect(page.get_by_role("button", name="Use this template")).to_be_visible()
+    expect(page.get_by_role("button", name="Finish review")).to_be_visible()
 
     # The name and description are changed on the template's own page.
     page.get_by_role("button", name="Edit details").click()
@@ -110,12 +111,12 @@ def test_a_template_left_during_its_analysis_can_be_found_renamed_and_deleted(
     page.get_by_role("link", name="Templates", exact=True).first.click()
     page.wait_for_url(re.compile(r"/templates$"))  # before the reload, or it reloads this page
     page.reload()  # what is shown now comes from the server
-    expect(unfinished).to_contain_text("Board report")
-    expect(unfinished).to_contain_text("For the yearly review")
+    expect(row).to_contain_text("Board report")
+    expect(row).to_contain_text("For the yearly review")
 
-    unfinished.get_by_role("button", name="Delete").click()
+    row.get_by_role("button", name="Delete").click()
     page.get_by_role("button", name="Yes, delete").click()
-    expect(unfinished).to_have_count(0)
+    expect(row).to_have_count(0)
     expect(page.get_by_text("Board report was deleted.")).to_be_visible()
 
 

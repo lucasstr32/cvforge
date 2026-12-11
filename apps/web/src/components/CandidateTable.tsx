@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import {
   actionMessage,
   displayName,
@@ -13,6 +16,7 @@ import {
 import { isFinal } from "../lib/report-polling";
 import buttons from "./buttons.module.css";
 import styles from "./CandidateTable.module.css";
+import { Modal } from "./Modal";
 import { Tooltip } from "./Tooltip";
 import { Icon } from "./ui/Icon";
 import { IconButton } from "./ui/IconAction";
@@ -55,6 +59,9 @@ export function CandidateTable({
   positionId: string;
   actions: CandidateActions;
 }) {
+  // The candidate whose outdated report is about to be downloaded, if the question is open.
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const asked = candidates.find((c) => c.id === askingId);
   const anyReady = candidates.some((c) => c.download_report_id !== null);
   const outdated = candidates.filter(isOutdated).length;
   return (
@@ -144,6 +151,11 @@ export function CandidateTable({
                           className={buttons.icon}
                           href={`/api/reports/${candidate.download_report_id}/file`}
                           aria-label={`Download report for ${displayName(candidate)}`}
+                          onClick={(event) => {
+                            if (!candidate.is_outdated) return;
+                            event.preventDefault();
+                            setAskingId(candidate.id);
+                          }}
                         >
                           <Icon name="download" />
                         </a>
@@ -212,6 +224,7 @@ export function CandidateTable({
                           tip="Delete"
                           label={`Delete ${displayName(candidate)}`}
                           danger
+                          apart
                           disabled={actions.busyId !== null}
                           onClick={() => actions.onDelete?.(candidate.id)}
                         />
@@ -223,6 +236,37 @@ export function CandidateTable({
             </tbody>
           </table>
         </div>
+      )}
+      {asked !== undefined && asked.download_report_id !== null && (
+        <Modal labelledBy="outdated-title" onClose={() => setAskingId(null)}>
+          <h2 id="outdated-title">Download an outdated report?</h2>
+          <p>
+            This report was made with an older CV or template version. Download
+            it anyway, or generate it again with the current ones.
+          </p>
+          <div className={`${buttons.row} ${styles.dialogButtons}`}>
+            <button type="button" onClick={() => setAskingId(null)}>
+              Go back
+            </button>
+            <button
+              type="button"
+              disabled={actions.busyId !== null}
+              onClick={() => {
+                actions.onRegenerate(asked.id);
+                setAskingId(null);
+              }}
+            >
+              Generate again
+            </button>
+            <a
+              className="buttonLink buttonLinkPrimary"
+              href={`/api/reports/${asked.download_report_id}/file`}
+              onClick={() => setAskingId(null)}
+            >
+              Download anyway
+            </a>
+          </div>
+        </Modal>
       )}
     </section>
   );

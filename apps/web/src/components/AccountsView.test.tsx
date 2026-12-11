@@ -103,6 +103,17 @@ describe("AccountsView", () => {
     expect(html).toContain(">Actions<");
   });
 
+  it("keeps Delete apart from the other actions of each row", () => {
+    const html = render({ ownEmail: "someone@example.test" });
+
+    for (const name of ["me", "ana", "bo", "cy"])
+      expect(html).toMatch(
+        new RegExp(
+          `<span class="[^"]*apart[^"]*"><span[^>]*>\\s*<button[^>]*aria-label="Delete ${name}@example.test"`,
+        ),
+      );
+  });
+
   it("has an invite form with an email and a role choice", () => {
     const html = render();
     expect(html).toContain('name="email"');

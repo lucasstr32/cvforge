@@ -166,7 +166,7 @@ describe("TemplateReviewView before the review", () => {
         tree: null,
       },
     });
-    expect(html).toContain(">Start again<");
+    expect(html).toContain(">Analyse again<");
     expect(html).not.toMatch(/<button[^>]*disabled/);
   });
 
@@ -337,9 +337,29 @@ describe("TemplateReviewView review", () => {
 
   it("has Use and Delete buttons and no dialog until one is pressed", () => {
     const html = render();
-    expect(html).toContain("Use this template");
+    expect(html).toContain("Finish review");
+    expect(html).not.toContain("Use this template</button>");
     expect(html).toContain("Delete template</button>");
     expect(html).not.toContain('role="alertdialog"');
+  });
+
+  it("keeps Delete in a group of its own, after Edit details and Use", () => {
+    const html = render();
+    const destructive = html.match(/data-group="destructive">(.*?)<\/div>/)![1];
+    const main = html.match(/data-group="main">(.*?)<\/div>/)![1];
+
+    expect(destructive).toContain("Delete template");
+    expect(destructive).not.toContain("Edit details");
+    expect(destructive).not.toContain("Finish review");
+    expect(main).toContain("Edit details");
+    expect(main).toContain("Finish review");
+    expect(main).not.toContain("Use this template");
+    expect(main).not.toContain("Delete template");
+    // Edit and Use come first (left); Delete is last, at the far end (right).
+    expect(html.indexOf('"main"')).toBeLessThan(html.indexOf("destructive"));
+    expect(main.indexOf("Edit details")).toBeLessThan(
+      main.indexOf("Finish review"),
+    );
   });
 });
 
@@ -374,7 +394,7 @@ describe("TemplateReviewView of a confirmed template", () => {
     expect(html).toContain("Hidden");
     expect(html).toContain("Left blank");
     expect(html).not.toContain('type="radio"');
-    expect(html).not.toContain("Use this template");
+    expect(html).not.toContain("Finish review");
     expect(html).not.toContain("Delete template");
   });
 });
@@ -383,7 +403,9 @@ describe("TemplateReviewView dialogs", () => {
   it("asks before using the template and says what changes", () => {
     const html = render({ dialog: "confirm" });
     expect(html).toContain('role="alertdialog"');
-    expect(html).toContain("Yes, use this template");
+    expect(html).toContain('<h2 id="dialog-title">Use this template?</h2>');
+    expect(html).toContain("New reports will be made with it");
+    expect(html).toContain("Yes, use it");
     expect(html).toContain("Go back");
     expect(html).toContain("show as Outdated until you generate them again");
   });
@@ -457,12 +479,12 @@ describe("TemplateReviewView while saving", () => {
       expect(render({ review: analysing() })).toContain(">Stop analysis<");
     });
 
-    it("says the analysis was stopped, without an error, and offers Start again", () => {
+    it("says the analysis was stopped, without an error, and offers Analyse again", () => {
       const html = render({
         review: { ...analysing("STOPPED"), status: "failed" },
       });
       expect(html).toContain("The analysis was stopped");
-      expect(html).toContain(">Start again<");
+      expect(html).toContain(">Analyse again<");
       expect(html).not.toContain('role="alert"');
       expect(html).not.toContain("We could not read this template");
     });
@@ -481,7 +503,7 @@ describe("TemplateReviewView while saving", () => {
         review: { ...analysing("AI_BUSY"), status: "failed" },
       });
       expect(html).toContain("We could not read this template");
-      expect(html).toContain(">Start again<");
+      expect(html).toContain(">Analyse again<");
     });
 
     it("shows the name, the number and the description under a title that says what the page is for", () => {

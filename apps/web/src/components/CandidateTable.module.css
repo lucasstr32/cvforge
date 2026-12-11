@@ -33,7 +33,7 @@
 }
 
 .colActions {
-  width: 14rem;
+  width: 17rem;
 }
 
 /* The same width for every status, so the cell does not change when a status does. */
@@ -53,4 +53,9 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* The buttons of the outdated-report dialog, with the main one last, on the right. */
+.dialogButtons {
+  justify-content: flex-end;
 }

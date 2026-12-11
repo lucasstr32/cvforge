@@ -80,7 +80,7 @@ def seeded(web_url: str, template_in_use: TemplateVersion) -> Seeded:
         page.get_by_label("Template file").set_input_files(str(TEMPLATE))
         page.get_by_role("button", name="Upload and analyse").click()
         page.wait_for_url(re.compile(r"/templates/[0-9a-f-]{36}$"))
-        expect(page.get_by_role("button", name="Use this template")).to_be_visible(timeout=WAIT_MS)
+        expect(page.get_by_role("button", name="Finish review")).to_be_visible(timeout=WAIT_MS)
         review_path = urlsplit(page.url).path
         browser.close()
     return Seeded(position_path=position_path, review_path=review_path)

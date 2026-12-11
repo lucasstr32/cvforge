@@ -75,6 +75,56 @@ export const STOPPED = "STOPPED";
 export const isStoppedTemplate = (v: { status: string; note: string | null }) =>
   v.status === "failed" && v.note === STOPPED;
 
+export type TemplateState = {
+  kind: "in_use" | "ready" | "analysing" | "failed" | "stopped" | "not_in_use";
+  /** The extra badge class, empty for the neutral look. */
+  badge: string;
+  text: string;
+};
+
+/** The one state a version is shown in: a badge look and its words. */
+export function stateOf(v: {
+  status: string;
+  note: string | null;
+  in_use: boolean;
+}): TemplateState {
+  if (v.status === "confirmed")
+    return v.in_use
+      ? { kind: "in_use", badge: "badgeBrand", text: "In use" }
+      : { kind: "not_in_use", badge: "", text: "Not in use" };
+  if (v.status === "analyzing")
+    return { kind: "analysing", badge: "", text: "Analysing…" };
+  if (v.status === "pending_review")
+    return { kind: "ready", badge: "badgeReady", text: "Ready to review" };
+  if (isStoppedTemplate(v))
+    return { kind: "stopped", badge: "", text: "Stopped" };
+  return { kind: "failed", badge: "badgeFailed", text: "Couldn't be read" };
+}
+
+/** The version in use first, then the others, the newest upload first. */
+export function orderVersions<
+  T extends { in_use: boolean; uploaded_at: string | null },
+>(versions: T[]): T[] {
+  return [...versions].sort((a, b) => {
+    if (a.in_use !== b.in_use) return a.in_use ? -1 : 1;
+    return (b.uploaded_at ?? "").localeCompare(a.uploaded_at ?? "");
+  });
+}
+
+/** Splits the list: the templates that can be reviewed or used, and those that could not be analysed. */
+export function splitVersions<
+  T extends { status: string; note: string | null; in_use: boolean },
+>(versions: T[]): { reviewable: T[]; unanalysed: T[] } {
+  const unanalysed = versions.filter((v) => {
+    const { kind } = stateOf(v);
+    return kind === "failed" || kind === "stopped";
+  });
+  return {
+    reviewable: versions.filter((v) => !unanalysed.includes(v)),
+    unanalysed,
+  };
+}
+
 /**
  * What to call a template: its name, else "Version N", else the minute it was uploaded.
  * The version number is shown next to the name by the pages, not here.

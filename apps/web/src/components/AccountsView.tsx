@@ -203,6 +203,7 @@ export function AccountsView(props: AccountsViewProps) {
                           tip="Delete"
                           label={`Delete ${a.email}`}
                           danger
+                          apart
                           disabled={busy}
                           onClick={() =>
                             props.onAsk({ id: a.id, action: "delete" })

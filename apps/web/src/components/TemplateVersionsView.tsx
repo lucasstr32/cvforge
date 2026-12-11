@@ -1,8 +1,10 @@
 import {
   dayOf,
   isStoppedTemplate,
-  minuteOf,
+  orderVersions,
+  splitVersions,
   personOf,
+  stateOf,
   stopTemplateMessage,
   templateMessage,
   templateRef,
@@ -18,7 +20,7 @@ import styles from "./TemplateVersionsView.module.css";
 import { Tooltip } from "./Tooltip";
 import { MessageLine } from "./ui/Field";
 import { Icon } from "./ui/Icon";
-import { IconButton, IconLink } from "./ui/IconAction";
+import { IconButton } from "./ui/IconAction";
 import { Toast } from "./ui/Toast";
 
 /** The question in the open dialog: what to do, and with which version. */
@@ -40,6 +42,8 @@ type TemplateVersionsViewProps = {
   done: string | undefined;
   failure: Failure | undefined;
   onAsk: (asking: Asking | null) => void;
+  /** Opens the page of one template. */
+  onDetails: (id: string) => void;
   onConfirm: () => void;
   onStop: (id: string) => void;
   onStartAgain: (id: string) => void;
@@ -47,7 +51,7 @@ type TemplateVersionsViewProps = {
   onDismissFailure: () => void;
 };
 
-/** The downloads of one version: small links, the same in the card and in the table. */
+/** The downloads of one version. A sample exists only once the template is confirmed. */
 function Downloads({ version }: { version: TemplateVersion }) {
   return (
     <span className={styles.downloads}>
@@ -55,10 +59,12 @@ function Downloads({ version }: { version: TemplateVersion }) {
         <Icon name="download" size={16} />
         Download template
       </a>
-      <a href={`/api/templates/${version.id}/sample`}>
-        <Icon name="download" size={16} />
-        Download sample
-      </a>
+      {version.status === "confirmed" && (
+        <a href={`/api/templates/${version.id}/sample`}>
+          <Icon name="download" size={16} />
+          Download sample
+        </a>
+      )}
     </span>
   );
 }
@@ -76,104 +82,230 @@ type ActionProps = Pick<TemplateVersionsViewProps, "busy" | "onAsk"> & {
 const DeleteButton = ({ version, busy, onAsk }: ActionProps) => (
   <IconButton
     icon="trash"
-    tip="Delete"
+    tip={
+      version.in_use
+        ? "To delete it, put another version in use first."
+        : "Delete"
+    }
     label={`Delete ${templateRef(version)}`}
     danger
-    disabled={busy}
+    apart
+    disabled={busy || version.in_use}
     onClick={() => onAsk({ action: "delete", id: version.id })}
   />
 );
 
-const ViewLink = ({ version }: { version: TemplateVersion }) => (
-  <IconLink
-    icon="view"
-    tip="View"
-    label={`View ${templateRef(version)}`}
-    href={`/templates/${version.id}`}
-  />
+/** Opens the page of the template, where it is read, renamed and, if new, confirmed. */
+const DetailsButton = ({
+  version,
+  onDetails,
+}: {
+  version: TemplateVersion;
+  onDetails: (id: string) => void;
+}) => (
+  <button
+    type="button"
+    aria-label={`Details of ${templateRef(version)}`}
+    onClick={() => onDetails(version.id)}
+  >
+    Details
+  </button>
 );
 
-/** A version that is not confirmed: its state in words. */
-const UNFINISHED: Record<string, { badge: string; text: string }> = {
-  analyzing: { badge: "", text: "Analysing…" },
-  pending_review: { badge: "badgeReady", text: "Ready to review" },
-  failed: { badge: "badgeFailed", text: "Couldn't be read" },
-};
+type RowProps = Pick<
+  TemplateVersionsViewProps,
+  "busy" | "onAsk" | "onDetails" | "onStop" | "onStartAgain"
+> & { version: TemplateVersion };
 
-/** A stopped analysis is `failed`, but it is not a failure: a neutral badge. */
-const STOPPED = { badge: "", text: "Stopped" };
+/** The badge of a version. A tooltip says what it means, when there is more to say. */
+function StateBadge({ version }: { version: TemplateVersion }) {
+  const state = stateOf(version);
+  if (state.kind === "analysing") return <Spinner label={state.text} />;
+  const badge = <span className={`badge ${state.badge}`}>{state.text}</span>;
+  if (version.status === "confirmed") {
+    const confirmed = `Confirmed ${dayOf(version.confirmed_at)} by ${personOf(version.confirmed_by)}`;
+    const text =
+      state.kind === "in_use"
+        ? `New reports are made with this template. ${confirmed}`
+        : confirmed;
+    return <Tooltip text={text}>{badge}</Tooltip>;
+  }
+  return badge;
+}
 
-/** The templates on their way, so one left during its analysis is found again. */
-function Unfinished({
-  versions,
+/** The buttons of one row: what can be done depends on the state. */
+function RowActions({
+  version: v,
   busy,
   onAsk,
+  onDetails,
   onStop,
   onStartAgain,
-}: Pick<
-  TemplateVersionsViewProps,
-  "busy" | "onAsk" | "onStop" | "onStartAgain"
-> & {
+}: RowProps) {
+  const { kind } = stateOf(v);
+  const ref = templateRef(v);
+  if (kind === "ready")
+    return (
+      <div className={buttons.row}>
+        <button
+          type="button"
+          className={buttons.useAction}
+          aria-label={`Review ${ref}`}
+          onClick={() => onDetails(v.id)}
+        >
+          Review
+        </button>
+        <DeleteButton version={v} busy={busy} onAsk={onAsk} />
+      </div>
+    );
+  return (
+    <div className={buttons.row}>
+      {kind !== "failed" && kind !== "stopped" && (
+        <DetailsButton version={v} onDetails={onDetails} />
+      )}
+      {kind === "analysing" && (
+        <button
+          type="button"
+          aria-label={`Stop the analysis of ${ref}`}
+          onClick={() => onStop(v.id)}
+          disabled={busy}
+        >
+          Stop
+        </button>
+      )}
+      {(kind === "failed" || kind === "stopped") && (
+        <button
+          type="button"
+          className={buttons.retryAction}
+          aria-label={`Analyse ${ref} again`}
+          onClick={() => onStartAgain(v.id)}
+          disabled={busy}
+        >
+          <Icon name="retry" size={16} />
+          Analyse again
+        </button>
+      )}
+      {kind === "not_in_use" && (
+        <button
+          type="button"
+          className={buttons.useAction}
+          aria-label={`Use ${ref}`}
+          onClick={() => onAsk({ action: "activate", id: v.id })}
+          disabled={busy}
+        >
+          Use this version
+        </button>
+      )}
+      <DeleteButton version={v} busy={busy} onAsk={onAsk} />
+    </div>
+  );
+}
+
+/** Why a template is not available, in plain words. */
+const reasonOf = (v: TemplateVersion) =>
+  isStoppedTemplate(v)
+    ? "The analysis was stopped before it finished."
+    : templateMessage(v.note);
+
+function VersionRow(props: RowProps & { withFiles: boolean }) {
+  const v = props.version;
+  return (
+    <tr data-template-id={v.id} className={v.in_use ? styles.inUse : undefined}>
+      <th scope="row" className={styles.template}>
+        <span className={styles.name}>{templateTitle(v)}</span>
+        {v.name && v.number !== null && (
+          <span className={`muted ${styles.by}`}>Version {v.number}</span>
+        )}
+        <Description version={v} />
+      </th>
+      <td>
+        <StateBadge version={v} />
+      </td>
+      <td className={styles.colDay}>
+        {dayOf(v.uploaded_at)}
+        <span className={`muted ${styles.by}`}>
+          by {personOf(v.uploaded_by)}
+        </span>
+      </td>
+      {props.withFiles ? (
+        <td className={styles.colFiles}>
+          <Downloads version={v} />
+        </td>
+      ) : (
+        <td className={styles.reason}>{reasonOf(v)}</td>
+      )}
+      <td>
+        <RowActions {...props} />
+      </td>
+    </tr>
+  );
+}
+
+/** One table of versions. The templates that could not be analysed show a reason instead of the files. */
+function VersionsTable({
+  id,
+  title,
+  versions,
+  withFiles,
+  help,
+  props,
+}: {
+  id: string;
+  title: string;
+  /** One line under the heading, when the table needs explaining. */
+  help?: string;
   versions: TemplateVersion[];
+  withFiles: boolean;
+  props: TemplateVersionsViewProps;
 }) {
   return (
-    <section aria-labelledby="unfinished-title" className={styles.section}>
-      <h2 id="unfinished-title">Not in use yet</h2>
-      <ul className={`card ${styles.unfinished}`} aria-live="polite">
-        {versions.map((v) => {
-          const state = isStoppedTemplate(v) ? STOPPED : UNFINISHED[v.status];
-          if (state === undefined) return null;
-          const uploaded = minuteOf(v.uploaded_at);
-          const ref = templateRef(v);
-          return (
-            <li key={v.id}>
-              <span className={styles.state}>
-                {v.status === "analyzing" ? (
-                  <Spinner label={state.text} />
-                ) : (
-                  <span className={`badge ${state.badge}`}>{state.text}</span>
-                )}
-              </span>
-              <span className={styles.uploaded}>
-                {v.name && <strong className={styles.name}>{v.name}</strong>}
-                <Description version={v} />
-                <span className="muted">
-                  Uploaded {uploaded} by {personOf(v.uploaded_by)}
-                </span>
-              </span>
-              <span className={buttons.row}>
-                <ViewLink version={v} />
-                {v.status === "analyzing" && (
-                  <button
-                    type="button"
-                    aria-label={`Stop the analysis of ${ref}`}
-                    onClick={() => onStop(v.id)}
-                    disabled={busy}
-                  >
-                    Stop
-                  </button>
-                )}
-                {v.status === "failed" && (
-                  <button
-                    type="button"
-                    aria-label={`Start the analysis of ${ref} again`}
-                    onClick={() => onStartAgain(v.id)}
-                    disabled={busy}
-                  >
-                    Start again
-                  </button>
-                )}
-                <DeleteButton version={v} busy={busy} onAsk={onAsk} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+    <section aria-labelledby={id} className={styles.section}>
+      <h2 id={id}>{title}</h2>
+      {help && <p className="muted">{help}</p>}
+      <div className={`tableCard ${styles.table}`} aria-live="polite">
+        <table aria-labelledby={id}>
+          <thead>
+            <tr>
+              <th scope="col">Template</th>
+              <th scope="col" className={styles.colState}>
+                State
+              </th>
+              <th scope="col" className={styles.colDay}>
+                Uploaded
+              </th>
+              {withFiles ? (
+                <th scope="col" className={styles.colFiles}>
+                  Files
+                </th>
+              ) : (
+                <th scope="col">Reason</th>
+              )}
+              <th scope="col" className={styles.colActions}>
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {versions.map((v) => (
+              <VersionRow
+                key={v.id}
+                version={v}
+                withFiles={withFiles}
+                busy={props.busy}
+                onAsk={props.onAsk}
+                onDetails={props.onDetails}
+                onStop={props.onStop}
+                onStartAgain={props.onStartAgain}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
 
-/** The unfinished ones, the version in use, then a table of the earlier ones. All state lives in TemplateVersionsPanel. */
+/** The versions in two tables: the ones to review or use, and the ones that could not be analysed: the one in use, the ones on their way and the older ones. All state lives in TemplateVersionsPanel. */
 export function TemplateVersionsView(props: TemplateVersionsViewProps) {
   const { versions, problem, asking, busy, error, done, failure } = props;
 
@@ -187,10 +319,8 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
     );
   }
   const chosen = versions.find((v) => v.id === asking?.id);
-  const unfinished = versions.filter((v) => v.status !== "confirmed");
-  const confirmed = versions.filter((v) => v.status === "confirmed");
-  const current = confirmed.find((v) => v.in_use);
-  const earlier = confirmed.filter((v) => !v.in_use);
+  const { reviewable, unanalysed } = splitVersions(versions);
+  const hasConfirmed = versions.some((v) => v.status === "confirmed");
 
   return (
     <>
@@ -204,133 +334,30 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
       ) : (
         <Toast message={done} onDismiss={props.onDismissDone} />
       )}
-      {unfinished.length > 0 && (
-        <Unfinished
-          versions={unfinished}
-          busy={busy}
-          onAsk={props.onAsk}
-          onStop={props.onStop}
-          onStartAgain={props.onStartAgain}
-        />
-      )}
-      {confirmed.length === 0 ? (
+      {!hasConfirmed && (
         <p className="card muted">
           No template has been confirmed yet. Upload a Word file above, check
           what we found, and confirm it.
         </p>
-      ) : (
-        <section aria-labelledby="versions-title" className={styles.section}>
-          <h2 id="versions-title">Versions</h2>
-          {current && (
-            <article
-              className={`card ${styles.current}`}
-              aria-label="The version in use"
-            >
-              <div className={styles.currentText}>
-                <p className={styles.currentTitle}>
-                  <strong>{templateTitle(current)}</strong>
-                  {current.name && (
-                    <span className="muted">Version {current.number}</span>
-                  )}
-                  <Tooltip text="New reports are made with this template.">
-                    <span className="badge badgeBrand">In use</span>
-                  </Tooltip>
-                </p>
-                <Description version={current} />
-                <p className="muted">
-                  Uploaded {dayOf(current.uploaded_at)} by{" "}
-                  {personOf(current.uploaded_by)}. Confirmed{" "}
-                  {dayOf(current.confirmed_at)} by{" "}
-                  {personOf(current.confirmed_by)}.
-                </p>
-                {earlier.length > 0 && (
-                  <p className="muted">
-                    To delete it, put another version in use first.
-                  </p>
-                )}
-              </div>
-              <div className={styles.currentLinks}>
-                <Downloads version={current} />
-                <ViewLink version={current} />
-              </div>
-            </article>
-          )}
-          {earlier.length > 0 && (
-            <>
-              <h3 id="earlier-title">Earlier versions</h3>
-              <div className={`tableCard ${styles.table}`}>
-                <table aria-labelledby="earlier-title">
-                  <thead>
-                    <tr>
-                      <th scope="col">Version</th>
-                      <th scope="col" className={styles.colDay}>
-                        Uploaded
-                      </th>
-                      <th scope="col" className={styles.colDay}>
-                        Confirmed
-                      </th>
-                      <th scope="col" className={styles.colFiles}>
-                        Files
-                      </th>
-                      <th scope="col" className={styles.colActions}>
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {earlier.map((v) => (
-                      <tr key={v.id}>
-                        <th scope="row">
-                          {templateTitle(v)}
-                          {v.name && (
-                            <span className={`muted ${styles.by}`}>
-                              Version {v.number}
-                            </span>
-                          )}
-                          <Description version={v} />
-                        </th>
-                        <td>
-                          {dayOf(v.uploaded_at)}
-                          <span className={`muted ${styles.by}`}>
-                            by {personOf(v.uploaded_by)}
-                          </span>
-                        </td>
-                        <td>
-                          {dayOf(v.confirmed_at)}
-                          <span className={`muted ${styles.by}`}>
-                            by {personOf(v.confirmed_by)}
-                          </span>
-                        </td>
-                        <td>
-                          <Downloads version={v} />
-                        </td>
-                        <td>
-                          <div className={buttons.row}>
-                            <ViewLink version={v} />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                props.onAsk({ action: "activate", id: v.id })
-                              }
-                              disabled={busy}
-                            >
-                              Use this version
-                            </button>
-                            <DeleteButton
-                              version={v}
-                              busy={busy}
-                              onAsk={props.onAsk}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
+      )}
+      {reviewable.length > 0 && (
+        <VersionsTable
+          id="versions-title"
+          title="Templates"
+          versions={orderVersions(reviewable)}
+          withFiles
+          props={props}
+        />
+      )}
+      {unanalysed.length > 0 && (
+        <VersionsTable
+          id="unanalysed-title"
+          title="Not available"
+          help="These templates couldn't be analysed, so they can't be reviewed or used. Analyse one again, or delete it."
+          versions={orderVersions(unanalysed)}
+          withFiles={false}
+          props={props}
+        />
       )}
 
       {chosen !== undefined && asking?.action === "delete" && (

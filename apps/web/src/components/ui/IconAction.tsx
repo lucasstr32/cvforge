@@ -17,15 +17,18 @@ export function IconButton({
   tip,
   label,
   danger = false,
+  apart = false,
   disabled,
   onClick,
 }: IconActionProps & {
   /** For a deletion. */
   danger?: boolean;
+  /** Kept away from the other actions of its row, behind a divider. For a deletion. */
+  apart?: boolean;
   disabled: boolean;
   onClick: () => void;
 }) {
-  return (
+  const button = (
     <Tooltip text={tip} interactive>
       <button
         type="button"
@@ -38,6 +41,7 @@ export function IconButton({
       </button>
     </Tooltip>
   );
+  return apart ? <span className={buttons.apart}>{button}</span> : button;
 }
 
 /** The same look for a link to another page of the app. */

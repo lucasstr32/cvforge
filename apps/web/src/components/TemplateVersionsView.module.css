@@ -8,42 +8,6 @@
   min-height: 4rem;
 }
 
-/* The version in use stands out: a brand border and a soft brand fill. The element in the
-   selector is there to win over the global card class. */
-article.current {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  border-color: var(--brand);
-  background: var(--brand-soft);
-}
-
-.currentText {
-  display: flex;
-  flex: 1 1 18rem;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.currentTitle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-title);
-}
-
-.currentLinks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-}
-
 .downloads {
   display: inline-flex;
   flex-direction: column;
@@ -59,14 +23,23 @@ article.current {
   white-space: nowrap;
 }
 
-/* Wider than the global table, so the actions fit on one line. It still fits the page at
-   1280px. The version takes the rest of the width. */
+/* Wider than the global table, so the actions fit on one line. The template takes the rest of
+   the width. Rows grow with a long description instead of cutting it. */
 div.table table {
-  min-width: 60rem;
+  min-width: 62rem;
+}
+
+div.table :is(th, td) {
+  height: auto;
+  padding-block: var(--space-3);
+}
+
+.colState {
+  width: 10rem;
 }
 
 .colDay {
-  width: 9.5rem;
+  width: 10rem;
 }
 
 .colFiles {
@@ -74,45 +47,42 @@ div.table table {
 }
 
 .colActions {
-  width: 19.5rem;
+  width: 24rem;
 }
 
-.by {
-  display: block;
+/* Why a template is not available: wraps, and takes the room the files column has elsewhere. */
+.reason {
   overflow-wrap: anywhere;
+  color: var(--muted);
   font-size: var(--text-small);
 }
 
-/* One line per template: the state, when it came, and the buttons at the end. The state has a
-   fixed width, so nothing moves when it changes. */
-ul.unfinished {
-  margin: 0;
-  padding-block: var(--space-2);
-  list-style: none;
+/* Below 48rem the dates and the downloads are left out; the details page has them. */
+@media (max-width: 48rem) {
+  div.table table {
+    min-width: 0;
+  }
+
+  .colDay,
+  .colFiles {
+    display: none;
+  }
+
+  .colState {
+    width: 8.5rem;
+  }
+
+  .colActions {
+    width: 16rem;
+  }
 }
 
-.unfinished li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  padding-block: var(--space-2);
+/* The version in use: a thin brand bar on the left edge, no fill, so the table stays calm. */
+tr.inUse > :first-child {
+  box-shadow: inset 3px 0 var(--brand);
 }
 
-.unfinished li + li {
-  border-top: 1px solid var(--border);
-}
-
-.state {
-  flex: none;
-  width: 10rem;
-}
-
-.uploaded {
-  display: flex;
-  flex: 1 1 14rem;
-  flex-direction: column;
-  min-width: 0;
+.template {
   overflow-wrap: anywhere;
 }
 
@@ -121,4 +91,17 @@ ul.unfinished {
 .description {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.description {
+  display: block;
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.by {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  font-weight: 400;
 }
