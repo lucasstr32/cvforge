@@ -501,3 +501,32 @@ def test_a_blank_line_is_one_paragraph() -> None:
         p, entry, {"points": _field("points")}, {}, RenderValues({}, {}), blank=True
     )
     assert result == [p]
+
+
+LANGUAGE = {"value": "Tamil", "status": "found"}
+LEVEL = {"value": "Native", "status": "found"}
+
+
+@pytest.mark.parametrize(
+    ("runs", "level_run", "level", "text"),
+    [
+        ("<w:r><w:t>LanguageLevel</w:t></w:r>", 0, LEVEL, "Tamil Native"),  # one run
+        ("<w:r><w:t>Language</w:t></w:r><w:r><w:t>Level</w:t></w:r>", 1, LEVEL, "Tamil Native"),
+        ("<w:r><w:t>Language, Level</w:t></w:r>", 0, LEVEL, "Tamil, Native"),  # own separator
+        ("<w:r><w:t>LanguageLevel</w:t></w:r>", 0, MISSING, "Tamil"),  # nothing to separate
+    ],
+)
+def test_two_values_whose_masks_touch_are_kept_apart(
+    runs: str, level_run: int, level: dict[str, Any], text: str
+) -> None:
+    p = _p(runs)
+    entry = _entry(
+        Slot(run=0, placeholder="Language", field="language"),
+        Slot(run=level_run, placeholder="Level", field="level"),
+    )
+    fields = {"language": _field("language"), "level": _field("level", when="keep_label_blank")}
+    item = _item(language=LANGUAGE, level=level)
+
+    assert apply_line(p, entry, fields, item, RenderValues({}, {})) == [p]
+
+    assert _text(p) == text

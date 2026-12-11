@@ -147,6 +147,27 @@ def _filled(field: Field, value: dict[str, Any], mask: str) -> str:
     return f"{before}{text}{after}"
 
 
+def _between(runs: list[etree._Element], first: Range, second: Range) -> str:
+    """The template text between two slots, the first one earlier in the paragraph."""
+    run, _, end = first
+    next_run, start, _ = second
+    if run == next_run:
+        return run_text(runs[run])[end:start]
+    middle = "".join(run_text(r) for r in runs[run + 1 : next_run])
+    return run_text(runs[run])[end:] + middle + run_text(runs[next_run])[:start]
+
+
+def _keep_apart(runs: list[etree._Element], ranges: list[Range], texts: list[str]) -> None:
+    """Adds a space between two filled values whose masks touch, such as a language and its
+    level: without it they would read "TamilNative"."""
+    order = sorted(range(len(ranges)), key=lambda i: ranges[i])
+    for first, second in zip(order, order[1:], strict=False):
+        left, right = texts[first], texts[second]
+        touching = not _between(runs, ranges[first], ranges[second])
+        if touching and left and right and not left[-1].isspace() and not right[0].isspace():
+            texts[first] = f"{left} "
+
+
 def _nothing_follows(p: etree._Element, runs: list[etree._Element], slot: Range) -> bool:
     """True when the paragraph has no text, field or picture after the slot's range. Every later
     run counts, also one a slot cannot bind to, such as a field."""
@@ -223,6 +244,7 @@ def apply_line(
     ):
         mask = run_text(runs[run])[start:end]
         texts.append(_filled(fields[slot.field], value, mask) if action == "fill" else "")
+    _keep_apart(runs, ranges, texts)
     last = max(range(len(ranges)), key=lambda i: ranges[i])  # the slot nearest the paragraph end
     lines = _lines_to_split(p, runs, ranges[last], fields[entry.slots[last].field], resolved[last])
     if len(lines) < 2 or actions[last] != "fill":
