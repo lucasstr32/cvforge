@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -8,6 +9,7 @@ from docx import Document
 
 from reports_core.llm.errors import LlmError
 from reports_core.llm.limits import CallLimits
+from reports_core.llm.replay import ReplayLlmClient
 from reports_core.llm.strict_schema import to_strict
 from reports_core.llm.token_budget import estimate_tokens, text_tokens
 from reports_core.llm.types import InputPart, LlmResult, TextPart, Usage
@@ -714,3 +716,21 @@ def test_the_retry_error_part_is_cut_to_the_room_of_a_smaller_limit():
     first, retry = (_texts(call) for call in gateway.calls)
     assert _first_estimate(OUTLINE) + text_tokens(retry[1]) <= limits.request_tokens
     assert text_tokens(retry[1]) < 2_400 // 3  # cut well below the default cap
+
+
+def test_a_position_that_repeats_the_company_dates_is_repaired():
+    """The map of base.docx, with the company's dates on the position row, then the right one."""
+    fixtures = Path(__file__).resolve().parents[5] / "fixtures" / "synthetic"
+    docx = (fixtures / "templates" / "base.docx").read_bytes()
+    good = analyze_template(docx, ReplayLlmClient(fixtures / "cassettes")).template_map.model_dump()
+    own, shared = "career_position_date_range", "career_company_date_range"
+    wrong = json.loads(json.dumps(good).replace(f'"field": "{own}"', f'"field": "{shared}"'))
+    wrong["fields"] = [f for f in wrong["fields"] if f["key"] != own]
+    next(g for g in wrong["groups"] if g["key"] == "positions")["sort_by"] = None
+    gateway = ScriptedGateway(wrong, good)
+
+    result = analyze_template(docx, gateway, budget=TWO_CALLS)
+
+    assert "parent_date_in_child" in " ".join(_texts(gateway.calls[1]))
+    dates = {f.key: f.scope for f in result.template_map.fields if f.type != "text"}
+    assert dates[shared] == "career" and dates[own] == "positions"

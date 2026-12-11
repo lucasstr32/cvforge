@@ -253,3 +253,46 @@ def test_a_blank_line_empties_every_slot_and_stays() -> None:
     fields = {"name": _field("name", when="remove_line")}
     assert apply_line(p, entry, fields, {}, RenderValues({}, {}), blank=True) is True
     assert _text(p) == "Name: "
+
+
+# --- spaces at the edges of the replaced text ------------------------------------------------
+
+YEARS = {"start": "2001-01", "end": "2005-12", "ongoing": False, "status": "found"}
+
+
+@pytest.mark.parametrize(
+    ("date_mask", "name_mask"),
+    [
+        ("XXXX", " Company Name"),  # the space belongs to the name's text
+        ("XXXX ", "Company Name"),  # or to the date's
+        ("XXXX - XXXX", " Company Name"),
+        ("XXXX - XXXX ", "Company Name"),
+    ],
+)
+def test_the_space_between_a_date_and_a_name_is_kept(date_mask: str, name_mask: str) -> None:
+    p = _p(
+        f'<w:r><w:t xml:space="preserve">{date_mask}</w:t></w:r>'
+        f'<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">{name_mask}</w:t></w:r>'
+    )
+    entry = _entry(
+        Slot(run=0, placeholder=date_mask, field="when"),
+        Slot(run=1, placeholder=name_mask, field="name"),
+    )
+    fields = {"when": _field("when", "date_year"), "name": _field("name")}
+
+    assert apply_line(p, entry, fields, _item(when=YEARS, name=FOUND), RenderValues({}, {}))
+
+    assert _text(p).replace(" - ", DASH) == f"2001{DASH}2005 Ana"
+
+
+def test_a_tab_in_the_replaced_text_is_kept() -> None:
+    p = _p("<w:r><w:t>XXXX</w:t><w:tab/></w:r><w:r><w:t>Company Name</w:t></w:r>")
+    entry = _entry(
+        Slot(run=0, placeholder="XXXX\t", field="when"),
+        Slot(run=1, placeholder="Company Name", field="name"),
+    )
+    fields = {"when": _field("when", "date_year"), "name": _field("name")}
+
+    assert apply_line(p, entry, fields, _item(when=YEARS, name=FOUND), RenderValues({}, {}))
+
+    assert _text(p) == f"2001{DASH}2005\tAna"

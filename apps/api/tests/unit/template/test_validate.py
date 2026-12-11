@@ -6,7 +6,14 @@ import pytest
 
 from reports_core.template.outline import Block, Outline, Run
 from reports_core.template.template_map import TemplateMap
-from reports_core.template.validate import fit_sort_by, fit_spans, parse_map, validate_map
+from reports_core.template.validate import (
+    fit_after_tab_slots,
+    fit_repeated_rows,
+    fit_sort_by,
+    fit_spans,
+    parse_map,
+    validate_map,
+)
 
 # A small outline:
 #   document: b0 title, b1 name line, b2 heading, b3 company, b4 start date, b5 extra company,
@@ -336,6 +343,8 @@ def test_after_tab_slot_is_valid_when_the_run_has_a_tab():
 
 def test_single_child_variant_may_use_the_child_fields():
     data = _valid()
+    _field_of("start")(data)["scope"] = "child"  # the child's row has a date of its own
+    _group(data)["sort_by"] = None
     data["fields"].append(_field("child_company", scope="child"))
     data["groups"].append(
         _extra_group(
@@ -678,3 +687,192 @@ def test_a_mask_left_without_a_slot_is_rejected():
 def test_a_line_ending_in_a_tab_without_an_after_tab_slot_is_rejected():
     outline, data = _list_row(_slot(0, "XXXX", "start"))
     assert [e.code for e in _errors_on(outline, data)] == ["missing_after_tab_slot"]
+
+
+def _nested(start_scope: str) -> dict[str, Any]:
+    """Jobs with a nested group, roles, that holds the date line. The date belongs to either."""
+    data = _valid()
+    _field_of("start")(data)["scope"] = start_scope
+    _group(data)["sort_by"] = None
+    data["groups"].append(
+        _extra_group(
+            key="roles",
+            parent="jobs",
+            heading=None,
+            first="b4",
+            last="b4",
+            variants=[{"rule": "default", "first": "b4", "last": "b4"}],
+            sort_by=None,
+        )
+    )
+    return data
+
+
+def test_a_nested_row_cannot_repeat_the_date_of_the_group_around_it():
+    data = _nested("jobs")  # every role would show the dates of the whole job
+    assert _codes(data) == ["parent_date_in_child"]
+    message = _messages(data, "parent_date_in_child")
+    assert "b4" in message and "roles" in message and "start" in message
+
+
+def test_a_nested_row_takes_a_date_of_its_own():
+    assert _codes(_nested("roles")) == []
+
+
+def test_a_nested_row_may_repeat_a_text_of_the_group_around_it():
+    data = _nested("roles")
+    _block_of("b4")(data)["slots"].append(_slot(0, "Start", "company"))
+    assert _codes(data) == []
+
+
+# --- fit_after_tab_slots: the value replaces the template's text after the tab ----------
+
+
+def _after_tab(*runs: Run, slots: list[dict[str, Any]] | None = None) -> tuple[Outline, Any]:
+    """One line with a slot after its tab (or `slots`), already repaired."""
+    outline = Outline(blocks=[Block("b0", "document", "/0", list(runs), ["label_tab"])])
+    slots = slots or [_slot(0, None, "employer")]
+    data = {
+        "map_version": 1,
+        "blocks": [_block("b0", "line", slots)],
+        "fields": [_field(key) for key in dict.fromkeys(slot["field"] for slot in slots)],
+        "groups": [],
+        "warnings": [],
+    }
+    return outline, fit_after_tab_slots(TemplateMap.model_validate(data), outline)
+
+
+def _slots_of(m: TemplateMap) -> list[tuple[int, str | None]]:
+    return [(slot.run, slot.placeholder) for slot in m.blocks[0].slots]
+
+
+def test_text_in_another_format_after_the_tab_is_what_the_value_replaces():
+    outline, fitted = _after_tab(Run("Employer:\t"), Run("Name of company", bold=True))
+
+    assert _slots_of(fitted) == [(1, "Name of company")]
+    assert validate_map(fitted, outline) == []
+
+
+def test_an_after_tab_slot_with_nothing_behind_it_is_not_changed():
+    outline, fitted = _after_tab(
+        Run("Employer:", bold=True), Run("\t"), slots=[_slot(1, None, "e")]
+    )
+
+    assert _slots_of(fitted) == [(1, None)]
+    assert validate_map(fitted, outline) == []
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [Run("Employer:\t"), Run("Name", bold=True), Run(" of company")],
+        [Run("Employer:\tName"), Run(" of company", bold=True)],
+    ],
+    ids=["two pieces", "text beside the tab too"],
+)
+def test_text_after_the_tab_in_several_pieces_is_left_for_the_model(runs: list[Run]):
+    outline, fitted = _after_tab(*runs)
+
+    assert _slots_of(fitted) == [(0, None)]
+    errors = validate_map(fitted, outline)
+    assert [(e.code, e.block_id) for e in errors] == [("text_after_slot", "b0")]
+    assert "of company" not in errors[0].message
+
+
+@pytest.mark.parametrize(
+    "last", [Run("."), Run("7", bindable=False)], ids=["punctuation", "a field code"]
+)
+def test_a_piece_after_the_tab_that_is_no_placeholder_stays(last: Run):
+    outline, fitted = _after_tab(Run("Employer:\t"), last)
+
+    assert _slots_of(fitted) == [(0, None)]
+    assert validate_map(fitted, outline) == []
+
+
+def test_a_piece_after_the_tab_with_a_slot_of_its_own_stays():
+    slots = [_slot(0, None, "employer"), _slot(1, "[City]", "city")]
+    outline, fitted = _after_tab(Run("Employer:\t"), Run(" [City]", bold=True), slots=slots)
+
+    assert _slots_of(fitted) == [(0, None), (1, "[City]")]
+    assert validate_map(fitted, outline) == []
+
+
+# --- fit_repeated_rows: the template's extra example rows are not part of an item --------
+
+
+def _rows(*rows: tuple[str, str], child_from: int | None = None) -> tuple[Outline, TemplateMap]:
+    """A group whose item is all of `rows` (text, placeholder), all with the field `title`. From
+    `child_from` on they are the item of a group inside it, with the field `role`."""
+    blocks = [Block(f"b{i}", "document", f"/{i}", [Run(t)], []) for i, (t, _) in enumerate(rows)]
+    last = f"b{len(rows) - 1}"
+
+    def group(key: str, parent: str | None, first: str) -> dict[str, Any]:
+        return {
+            "key": key,
+            "label": key,
+            "parent": parent,
+            "heading": None,
+            "first": first,
+            "last": last,
+            "variants": [{"rule": "default", "first": first, "last": last}],
+            "when_empty": "remove_section",
+            "sort_by": None,
+            "sort": "as_in_cv",
+        }
+
+    start = len(rows) if child_from is None else child_from
+    fields = [_field("title", scope="jobs")]
+    groups = [group("jobs", None, "b0")]
+    if child_from is not None:
+        fields.append(_field("role", scope="roles"))
+        groups.append(group("roles", "jobs", f"b{child_from}"))
+    data = {
+        "map_version": 1,
+        "blocks": [
+            _block(f"b{i}", "line", [_slot(0, mark, "title" if i < start else "role")])
+            for i, (_, mark) in enumerate(rows)
+        ],
+        "fields": fields,
+        "groups": groups,
+        "warnings": [],
+    }
+    return Outline(blocks=blocks), TemplateMap.model_validate(data)
+
+
+def _roles(m: TemplateMap) -> list[str]:
+    return [entry.role for entry in m.blocks]
+
+
+def test_repeated_example_rows_of_an_item_become_samples():
+    outline, original = _rows(("- Engineer", "Engineer"), ("- Analyst", "Analyst"))
+
+    fitted = fit_repeated_rows(original, outline)
+
+    assert _roles(fitted) == ["line", "sample"]
+    assert fitted.blocks[1].slots == []
+    assert validate_map(fitted, outline) == []
+    assert _roles(original) == ["line", "line"]  # the input is not changed
+
+
+def test_repeated_rows_of_a_nested_group_become_samples():
+    outline, original = _rows(
+        ("[Company]", "[Company]"), *[("- [Role]", "[Role]")] * 3, child_from=1
+    )
+
+    fitted = fit_repeated_rows(original, outline)
+
+    assert _roles(fitted) == ["line", "line", "sample", "sample"]
+    assert validate_map(fitted, outline) == []
+
+
+def test_the_same_value_in_different_words_is_not_a_repeated_row():
+    outline, original = _rows(("Company: [Name]", "[Name]"), ("About [Name]", "[Name]"))
+
+    assert fit_repeated_rows(original, outline) == original
+
+
+def test_equal_lines_outside_every_group_are_kept():
+    outline, original = _rows(("[Name]", "[Name]"), ("[Name]", "[Name]"))
+    loose = original.model_copy(update={"groups": []})
+
+    assert fit_repeated_rows(loose, outline) == loose
