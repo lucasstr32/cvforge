@@ -90,15 +90,6 @@
   color: var(--danger);
 }
 
-.primary {
-  background: var(--brand);
-  color: var(--on-brand);
-}
-
-.primary:hover:not(:disabled) {
-  background: var(--brand-hover);
-}
-
 @media (max-width: 64rem) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
@@ -108,4 +99,10 @@
     position: static;
     height: 70vh;
   }
+}
+
+/* Each part of the line under the title on its own line; a long name or description wraps. */
+.about {
+  display: block;
+  overflow-wrap: anywhere;
 }

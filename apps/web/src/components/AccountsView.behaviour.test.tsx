@@ -59,13 +59,15 @@ function show(props: Partial<Parameters<typeof AccountsView>[0]>) {
 }
 
 const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent === name);
+  [...document.querySelectorAll("button")].find(
+    (b) => (b.textContent || b.getAttribute("aria-label")) === name,
+  );
 
 describe("AccountsView behaviour", () => {
   it("asks about the chosen action when a row button is clicked", () => {
     const onAsk = vi.fn();
     show({ onAsk });
-    act(() => button("Delete")?.click());
+    act(() => button("Delete ana@example.test")?.click());
     expect(onAsk).toHaveBeenCalledWith({ id: "u-2", action: "delete" });
     act(() => button("Make Manager")?.click());
     expect(onAsk).toHaveBeenLastCalledWith({ id: "u-2", action: "promote" });

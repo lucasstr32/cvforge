@@ -1,4 +1,5 @@
 import Link from "next/link";
+import buttons from "./buttons.module.css";
 import styles from "./StatusPageView.module.css";
 
 type StatusPageViewProps = {
@@ -30,7 +31,7 @@ export function StatusPageView({
         </div>
         <div className={styles.row}>
           {onRetry ? (
-            <button type="button" className={styles.primary} onClick={onRetry}>
+            <button type="button" className={buttons.primary} onClick={onRetry}>
               Try again
             </button>
           ) : null}

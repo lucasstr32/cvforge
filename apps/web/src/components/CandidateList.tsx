@@ -6,6 +6,7 @@ import {
   deleteCandidate,
   regenerateOutdated,
   regenerateReport,
+  stopReport,
   uploadUpdatedCv,
   type ActionResult,
 } from "../lib/candidate-actions-client";
@@ -22,8 +23,9 @@ import { DeleteDialog } from "./DeleteDialog";
 /**
  * The candidate table, kept current: while any report is in progress it polls the statuses,
  * and it stops when all are final. A new list from the server (after an upload or an action)
- * replaces ours. It also runs the two candidate actions and the update of every outdated
- * report, one at a time. A Manager can also delete a candidate, after a confirmation naming them.
+ * replaces ours. It also runs the candidate actions (generate again, stop, upload) and the
+ * update of every outdated report, one at a time. A Manager can also delete a candidate, after
+ * a confirmation naming them.
  */
 export function CandidateList({
   positionId,
@@ -39,6 +41,7 @@ export function CandidateList({
   const [error, setError] = useState<{
     id: string;
     code: string | undefined;
+    stop?: boolean;
   } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null); // asking about this candidate
   const [deleteError, setDeleteError] = useState<string>();
@@ -60,11 +63,15 @@ export function CandidateList({
   }, [inProgress, positionId]);
 
   /** `id` is the candidate the action is for, or ALL_OUTDATED. */
-  async function run(id: string, action: () => Promise<ActionResult>) {
+  async function run(
+    id: string,
+    action: () => Promise<ActionResult>,
+    stop = false,
+  ) {
     setBusyId(id);
     setError(null);
     const result = await action();
-    if (!result.ok) setError({ id, code: result.code });
+    if (!result.ok) setError({ id, code: result.code, stop });
     setBusyId(null);
     // Success or not, the server knows the truth: a new report to follow, or a report that
     // was already in progress.
@@ -95,6 +102,11 @@ export function CandidateList({
           error,
           onDismissError: () => setError(null),
           onRegenerate: (id) => void run(id, () => regenerateReport(id)),
+          onStop: (id) => {
+            // The report's id, so a late click cannot stop a newer report.
+            const reportId = rows.find((row) => row.id === id)?.report_id;
+            if (reportId) void run(id, () => stopReport(reportId), true);
+          },
           onRegenerateOutdated: () =>
             void run(ALL_OUTDATED, () => regenerateOutdated(positionId)),
           onUploadCv: (id, file) =>

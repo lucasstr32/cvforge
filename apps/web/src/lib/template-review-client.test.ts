@@ -18,6 +18,9 @@ const review = (status: string): TemplateReview => ({
   id: ID,
   status,
   note: null,
+  name: null,
+  description: null,
+  number: null,
   tree: null,
 });
 

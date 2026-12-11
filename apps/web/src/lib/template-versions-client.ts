@@ -47,6 +47,36 @@ async function change(
 export const activateTemplate = (id: string, fetchImpl: Fetch = fetch) =>
   change(`/api/templates/${id}/activate`, "POST", fetchImpl);
 
+export const stopTemplate = (id: string, fetchImpl: Fetch = fetch) =>
+  change(`/api/templates/${id}/stop`, "POST", fetchImpl);
+
+/** Saves the name and description. Blank text means none; the API trims it and checks the limits. */
+export async function editDetails(
+  id: string,
+  details: { name: string; description: string },
+  fetchImpl: Fetch = fetch,
+): Promise<
+  { ok: true; name: string | null; description: string | null } | Failed
+> {
+  try {
+    const response = await fetchImpl(`/api/templates/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(details),
+    });
+    const body = await response.json().catch(() => undefined);
+    if (!response.ok) return { ok: false, code: codeOf(body) };
+    const text = (value: unknown) => (typeof value === "string" ? value : null);
+    return {
+      ok: true,
+      name: text(body?.name),
+      description: text(body?.description),
+    };
+  } catch {
+    return { ok: false, code: undefined };
+  }
+}
+
 export const deleteTemplate = (id: string, fetchImpl: Fetch = fetch) =>
   change(`/api/templates/${id}`, "DELETE", fetchImpl);
 

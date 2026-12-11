@@ -1,7 +1,7 @@
 /**
  * The candidate and position actions' calls to the web app's routes: generate again (one report,
- * or every outdated one of a position), upload an updated CV, and delete a candidate or a
- * position. Runs in the browser, so no server-only code here. Every call answers with a result,
+ * or every outdated one of a position), stop a report, upload an updated CV, and delete a
+ * candidate or a position. Runs in the browser, so no server-only code here. Every call answers with a result,
  * never a thrown error; a failure carries a code only.
  */
 import { checkFile } from "./upload-rules";
@@ -38,6 +38,14 @@ export function regenerateReport(
   fetchImpl: Fetch = fetch,
 ): Promise<ActionResult> {
   return send(`/api/candidates/${candidateId}/regenerate`, {}, fetchImpl);
+}
+
+/** Stops a report that is being made. It takes the report's id, not the candidate's. */
+export function stopReport(
+  reportId: string,
+  fetchImpl: Fetch = fetch,
+): Promise<ActionResult> {
+  return send(`/api/reports/${reportId}/stop`, {}, fetchImpl);
 }
 
 /** Every report of the position that shows as Outdated. The API decides which they are. */

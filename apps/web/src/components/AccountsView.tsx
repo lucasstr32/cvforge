@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { readableDay } from "../lib/dates";
 import { accountMessage } from "../lib/account-client";
 import type { Account } from "../lib/accounts-client";
 import styles from "./AccountsView.module.css";
@@ -7,6 +8,7 @@ import { DialogButtons } from "./DialogButtons";
 import { Modal } from "./Modal";
 import { Spinner } from "./Spinner";
 import { MessageLine } from "./ui/Field";
+import { IconButton } from "./ui/IconAction";
 import { Toast } from "./ui/Toast";
 
 export type AccountAction =
@@ -87,12 +89,14 @@ const DIALOG: Record<
   },
 };
 
-const rowActions = (a: Account): [AccountAction, string][] => [
-  a.status === "blocked" ? ["unblock", "Unblock"] : ["block", "Block"],
+/** The actions in words. Delete comes after them, as an icon. */
+const rowActions = (a: Account): [AccountAction, string, string][] => [
+  a.status === "blocked"
+    ? ["unblock", "Unblock", `Unblock ${a.email}`]
+    : ["block", "Block", `Block ${a.email}`],
   a.role === "Manager"
-    ? ["demote", "Make Consultant"]
-    : ["promote", "Make Manager"],
-  ["delete", "Delete"],
+    ? ["demote", "Make Consultant", `Make ${a.email} a Consultant`]
+    : ["promote", "Make Manager", `Make ${a.email} a Manager`],
 ];
 
 /** The invite form and the table of accounts. All state lives in AccountsPanel. */
@@ -179,21 +183,31 @@ export function AccountsView(props: AccountsViewProps) {
                       {STATUS[a.status]}
                     </span>
                   </td>
-                  <td>{a.created_at?.slice(0, 10) ?? "—"}</td>
+                  <td>{a.created_at ? readableDay(a.created_at) : "—"}</td>
                   <td>
                     {a.email.toLowerCase() !== ownEmail.toLowerCase() && (
-                      <div className={styles.rowActions}>
-                        {rowActions(a).map(([action, label]) => (
+                      <div className={buttons.row}>
+                        {rowActions(a).map(([action, label, spoken]) => (
                           <button
                             key={action}
                             type="button"
-                            className={`${styles.small} ${action === "delete" ? buttons.quietDanger : ""}`}
+                            aria-label={spoken}
                             onClick={() => props.onAsk({ id: a.id, action })}
                             disabled={busy}
                           >
                             {label}
                           </button>
                         ))}
+                        <IconButton
+                          icon="trash"
+                          tip="Delete"
+                          label={`Delete ${a.email}`}
+                          danger
+                          disabled={busy}
+                          onClick={() =>
+                            props.onAsk({ id: a.id, action: "delete" })
+                          }
+                        />
                       </div>
                     )}
                   </td>

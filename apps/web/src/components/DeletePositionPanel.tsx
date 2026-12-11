@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { deletePosition } from "../lib/candidate-actions-client";
-import styles from "./buttons.module.css";
+import buttons from "./buttons.module.css";
 import { DeleteDialog } from "./DeleteDialog";
+import { Icon } from "./ui/Icon";
 
 /** The Delete position button of a Manager and its confirmation. Back to the list afterwards. */
 export function DeletePositionPanel({
@@ -38,10 +39,11 @@ export function DeletePositionPanel({
     <>
       <button
         type="button"
-        className={styles.quietDanger}
+        className={buttons.quietDanger}
         onClick={() => setAsking(true)}
         disabled={asking}
       >
+        <Icon name="trash" />
         Delete position
       </button>
       {asking && (

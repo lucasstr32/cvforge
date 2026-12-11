@@ -3,6 +3,7 @@ import {
   deleteCandidate,
   deletePosition,
   regenerateReport,
+  stopReport,
   uploadUpdatedCv,
 } from "./candidate-actions-client";
 
@@ -40,6 +41,30 @@ describe("regenerateReport", () => {
     expect(await regenerateReport("c1", fetchImpl)).toEqual({
       ok: false,
       code: undefined,
+    });
+  });
+});
+
+describe("stopReport", () => {
+  it("posts to the report's stop route, by the report's id", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json({}));
+
+    expect(await stopReport("r1", fetchImpl)).toEqual({ ok: true });
+    expect(fetchImpl).toHaveBeenCalledWith("/api/reports/r1/stop", {
+      method: "POST",
+    });
+  });
+
+  it("returns the code of a refusal", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ code: "INVALID_STATE" }, { status: 409 }),
+      );
+
+    expect(await stopReport("r1", fetchImpl)).toEqual({
+      ok: false,
+      code: "INVALID_STATE",
     });
   });
 });

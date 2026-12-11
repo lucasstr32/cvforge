@@ -3,6 +3,8 @@ import { POLL_INTERVAL_MS } from "./template-review-client";
 import {
   activateTemplate,
   deleteTemplate,
+  editDetails,
+  stopTemplate,
   fetchVersions,
   watchVersions,
 } from "./template-versions-client";
@@ -19,6 +21,8 @@ const version: TemplateVersion = {
   number: 1,
   status: "confirmed",
   note: null,
+  name: null,
+  description: null,
   uploaded_by: "oid-u",
   uploaded_at: "2026-01-02T00:00:00Z",
   confirmed_by: "oid-c",
@@ -178,5 +182,60 @@ describe("watchVersions", () => {
 
     expect(fetchAll).toHaveBeenCalledTimes(1);
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("stopTemplate", () => {
+  it("posts to the stop route and returns the code of a refusal", async () => {
+    const ok = respond(200, { id: ID, status: "failed", number: null });
+    expect(await stopTemplate(ID, ok)).toEqual({ ok: true });
+    expect(ok).toHaveBeenCalledWith(`/api/templates/${ID}/stop`, {
+      method: "POST",
+    });
+
+    expect(
+      await stopTemplate(ID, respond(409, { code: "INVALID_STATE" })),
+    ).toEqual({ ok: false, code: "INVALID_STATE" });
+  });
+});
+
+describe("editDetails", () => {
+  it("sends both texts as a PATCH and returns what was saved", async () => {
+    const fetchImpl = respond(200, {
+      id: ID,
+      name: "Sales",
+      description: null,
+    });
+
+    expect(
+      await editDetails(ID, { name: " Sales ", description: "" }, fetchImpl),
+    ).toEqual({ ok: true, name: "Sales", description: null });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`/api/templates/${ID}`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: " Sales ",
+      description: "",
+    });
+  });
+
+  it("returns the code of a refusal, or none when the request fails", async () => {
+    expect(
+      await editDetails(
+        ID,
+        { name: "x", description: "" },
+        respond(400, { code: "INVALID_INPUT" }),
+      ),
+    ).toEqual({ ok: false, code: "INVALID_INPUT" });
+    expect(
+      await editDetails(
+        ID,
+        { name: "x", description: "" },
+        vi.fn().mockRejectedValue(new Error("offline")),
+      ),
+    ).toEqual({ ok: false, code: undefined });
   });
 });

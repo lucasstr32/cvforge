@@ -115,3 +115,54 @@ describe("CandidateList: update the outdated reports", () => {
     );
   });
 });
+
+describe("CandidateList: stop a report", () => {
+  const stopButton = () =>
+    container.querySelector<HTMLButtonElement>(
+      '[aria-label="Stop the report for Candidate a"]',
+    );
+
+  it("stops the report by its own id, then asks the server for the truth", async () => {
+    await show([
+      row("a", { report_status: "extracting", report_id: "report-9" }),
+    ]);
+
+    await act(async () => stopButton()!.click());
+
+    expect(calls).toEqual(["POST /api/reports/report-9/stop"]);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("cannot be pressed again, nor can another action, while it runs", async () => {
+    let finish: (response: Response) => void = () => {};
+    answer = () => new Promise((resolve) => (finish = resolve));
+    await show([
+      row("a", { report_status: "extracting" }),
+      row("b", { report_status: "queued" }),
+    ]);
+
+    await act(async () => stopButton()!.click());
+
+    expect(stopButton()!.disabled).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        '[aria-label="Stop the report for Candidate b"]',
+      )!.disabled,
+    ).toBe(true);
+    await act(async () => finish(Response.json({ status: "failed" })));
+    expect(stopButton()!.disabled).toBe(false);
+  });
+
+  it("says in the toast that the report already finished, naming the candidate", async () => {
+    answer = async () =>
+      Response.json({ code: "INVALID_STATE" }, { status: 409 });
+    await show([row("a", { report_status: "rendering" })]);
+
+    await act(async () => stopButton()!.click());
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Candidate a: This report has already finished. Refresh the page.",
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+});

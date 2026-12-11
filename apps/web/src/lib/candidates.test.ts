@@ -6,6 +6,8 @@ import {
   displayName,
   failureMessage,
   statusLabel,
+  statusHelp,
+  stopMessage,
   type CandidateRow,
 } from "./candidates";
 
@@ -60,6 +62,40 @@ describe("statusLabel for an outdated report", () => {
 
   it("ignores the flag on a report that is not ready", () => {
     expect(statusLabel("failed", true)).toBe("Failed");
+  });
+});
+
+describe("a stopped report", () => {
+  it("is called Stopped, not Failed, only when the code is STOPPED", () => {
+    expect(statusLabel("failed", false, "STOPPED")).toBe("Stopped");
+    expect(statusLabel("failed", false, "AI_BUSY")).toBe("Failed");
+    expect(statusLabel("failed")).toBe("Failed");
+  });
+
+  it("says it can be generated again instead of giving a reason", () => {
+    expect(failureMessage("STOPPED")).toBe(
+      "Stopped by a user. You can generate it again.",
+    );
+    expect(statusHelp("failed", false, "STOPPED")).toBe(
+      "Stopped by a user. You can generate it again.",
+    );
+  });
+});
+
+describe("stopMessage", () => {
+  it("has its own words for a report that already finished", () => {
+    expect(stopMessage("INVALID_STATE")).toBe(
+      "This report has already finished. Refresh the page.",
+    );
+  });
+
+  it("falls back to the general messages", () => {
+    expect(stopMessage("UNAUTHENTICATED")).toBe(
+      "Your session has ended. Sign in again.",
+    );
+    expect(stopMessage(undefined)).toBe(
+      "Something went wrong. Please try again.",
+    );
   });
 });
 

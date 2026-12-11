@@ -1,0 +1,4 @@
+/* A long name wraps instead of widening the dialog. */
+.title {
+  overflow-wrap: anywhere;
+}

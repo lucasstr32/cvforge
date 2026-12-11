@@ -9,6 +9,7 @@ const noActions: CandidateActions = {
   onDismissError: () => {},
   onRegenerate: () => {},
   onRegenerateOutdated: () => {},
+  onStop: () => {},
   onUploadCv: () => {},
 };
 
@@ -208,7 +209,9 @@ describe("CandidateTable", () => {
     expect(html).toContain('aria-label="Generate again for Ana Example"');
     expect(html).toContain('aria-label="Upload updated CV for Ana Example"');
     expect(html).toContain('aria-label="Generate again for Bob Example"');
-    expect(html).not.toContain('for Cy Example"');
+    expect(html).not.toContain('Generate again for Cy Example"');
+    expect(html).not.toContain('Upload updated CV for Cy Example"');
+    expect(html).toContain('aria-label="Stop the report for Cy Example"');
   });
 
   it("disables the actions while one is running", () => {
@@ -357,5 +360,58 @@ describe("CandidateTable", () => {
     expect(html).toMatch(
       /<a class="buttonLink[^"]*"[^>]*>(<svg[^>]*>.*?<\/svg>)?Download all/,
     );
+  });
+
+  it("offers Stop, not Generate again, while the latest report is in progress", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[
+          row({
+            id: "c",
+            display_name: "Cy Example",
+            report_status: "extracting",
+          }),
+          row({ id: "a", display_name: "Ana Example", report_status: "ready" }),
+        ]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).toContain('aria-label="Stop the report for Cy Example"');
+    expect(html).not.toContain('aria-label="Stop the report for Ana Example"');
+    expect(html).not.toContain('aria-label="Generate again for Cy Example"');
+    expect(html).toContain('aria-label="Generate again for Ana Example"');
+  });
+
+  it("shows a stopped report as Stopped in a neutral badge, with how to go on", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "failed", error_code: "STOPPED" })]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).toContain(">Stopped<");
+    expect(html).not.toContain(">Failed<");
+    expect(html).not.toContain("badgeFailed");
+    expect(html).toContain("You can generate it again.");
+    expect(html).toContain('aria-label="Generate again for ana.pdf"');
+  });
+
+  it("tells a refused stop in its own words, naming the candidate", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ id: "a", display_name: "Ana Example" })]}
+        positionId="p1"
+        actions={{
+          ...noActions,
+          error: { id: "a", code: "INVALID_STATE", stop: true },
+        }}
+      />,
+    );
+    expect(html).toContain(
+      "Ana Example: This report has already finished. Refresh the page.",
+    );
+    expect(html).not.toContain("being made");
   });
 });

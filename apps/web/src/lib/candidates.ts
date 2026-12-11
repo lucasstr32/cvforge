@@ -30,8 +30,17 @@ const STATUS_LABELS: Record<string, string> = {
 export const isOutdated = (candidate: CandidateRow): boolean =>
   candidate.report_status === "ready" && candidate.is_outdated;
 
+/** A report the user stopped: it is `failed` with the code STOPPED, but it is not a failure. */
+export const isStopped = (status: string | null, errorCode: string | null) =>
+  status === "failed" && errorCode === "STOPPED";
+
 /** A ready report that is out of date is shown as Outdated, whatever else is true of it. */
-export function statusLabel(status: string | null, isOutdated = false): string {
+export function statusLabel(
+  status: string | null,
+  isOutdated = false,
+  errorCode: string | null = null,
+): string {
+  if (isStopped(status, errorCode)) return "Stopped";
   if (status === "ready" && isOutdated) return "Outdated";
   return (status !== null && STATUS_LABELS[status]) || "Unknown";
 }
@@ -80,6 +89,7 @@ const FAILURE_MESSAGES: Record<string, string> = {
   NO_TEMPLATE: "No template in use — ask a Manager.",
   EXTRACTION_INVALID:
     "We couldn't extract the data reliably from this CV. Try 'Generate again'.",
+  STOPPED: "Stopped by a user. You can generate it again.",
 };
 
 export function failureMessage(code: string | null): string {
@@ -87,6 +97,15 @@ export function failureMessage(code: string | null): string {
     (code !== null && FAILURE_MESSAGES[code]) ||
     "The report could not be generated. Try 'Generate again'."
   );
+}
+
+/** The same for "Stop": the report is no longer in progress, so there is nothing to stop. */
+export function stopMessage(code: string | undefined): string {
+  if (code === "INVALID_STATE")
+    return "This report has already finished. Refresh the page.";
+  if (code === "NOT_FOUND")
+    return "This report no longer exists. Refresh the page.";
+  return actionMessage(code);
 }
 
 // Only a code reaches the browser. The same codes as the API, worded for the two actions.

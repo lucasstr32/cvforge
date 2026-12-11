@@ -3,8 +3,6 @@
   padding: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 1.1rem;
-  line-height: 1;
 }
 
 .toggle:hover {
@@ -13,12 +11,16 @@
 }
 
 /* Light shows the moon (switch to dark), dark shows the sun. */
+.moon {
+  display: inline-flex;
+}
+
 .sun {
   display: none;
 }
 
 :global([data-theme="dark"]) .sun {
-  display: inline;
+  display: inline-flex;
 }
 
 :global([data-theme="dark"]) .moon {

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { PageLoading } from "@/components/ui/PageLoading";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CandidateList } from "@/components/CandidateList";
@@ -8,12 +10,14 @@ import { apiFetch } from "@/lib/api";
 import { liveSession } from "@/lib/live-session";
 import { getPosition } from "@/lib/positions";
 
+export const metadata: Metadata = { title: "Position" };
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function PositionPage({ params }: PageProps<"/positions/[id]">) {
   // The position is read at request time, so it sits behind a boundary.
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <PositionContent params={params} />
     </Suspense>
   );

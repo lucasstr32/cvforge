@@ -1,9 +1,12 @@
-import Link from "next/link";
 import {
   dayOf,
+  isStoppedTemplate,
   minuteOf,
   personOf,
+  stopTemplateMessage,
   templateMessage,
+  templateRef,
+  templateTitle,
   type TemplateVersion,
 } from "../lib/templates";
 import buttons from "./buttons.module.css";
@@ -14,10 +17,15 @@ import { Spinner } from "./Spinner";
 import styles from "./TemplateVersionsView.module.css";
 import { Tooltip } from "./Tooltip";
 import { MessageLine } from "./ui/Field";
+import { Icon } from "./ui/Icon";
+import { IconButton, IconLink } from "./ui/IconAction";
 import { Toast } from "./ui/Toast";
 
 /** The question in the open dialog: what to do, and with which version. */
 export type Asking = { action: "activate" | "delete"; id: string };
+
+/** A stop or a start again that was refused, shown in a toast because no dialog is open. */
+export type Failure = { id: string; code: string | undefined; stop: boolean };
 
 type TemplateVersionsViewProps = {
   /** Null until the list has arrived. */
@@ -30,47 +38,82 @@ type TemplateVersionsViewProps = {
   error: string | undefined;
   /** What was just done, in words. */
   done: string | undefined;
+  failure: Failure | undefined;
   onAsk: (asking: Asking | null) => void;
   onConfirm: () => void;
+  onStop: (id: string) => void;
+  onStartAgain: (id: string) => void;
   onDismissDone: () => void;
+  onDismissFailure: () => void;
 };
 
 /** The downloads of one version: small links, the same in the card and in the table. */
 function Downloads({ version }: { version: TemplateVersion }) {
   return (
     <span className={styles.downloads}>
-      <a href={`/api/templates/${version.id}/file`}>Download template</a>
-      <a href={`/api/templates/${version.id}/sample`}>Download sample</a>
+      <a href={`/api/templates/${version.id}/file`}>
+        <Icon name="download" size={16} />
+        Download template
+      </a>
+      <a href={`/api/templates/${version.id}/sample`}>
+        <Icon name="download" size={16} />
+        Download sample
+      </a>
     </span>
   );
 }
 
-const ViewLink = ({ version }: { version: TemplateVersion }) => (
-  <Link href={`/templates/${version.id}`} className="buttonLink">
-    View
-  </Link>
+/** The name's description, if it has one. It wraps, so a long text never widens the page. */
+const Description = ({ version }: { version: TemplateVersion }) =>
+  version.description ? (
+    <span className={`muted ${styles.description}`}>{version.description}</span>
+  ) : null;
+
+type ActionProps = Pick<TemplateVersionsViewProps, "busy" | "onAsk"> & {
+  version: TemplateVersion;
+};
+
+const DeleteButton = ({ version, busy, onAsk }: ActionProps) => (
+  <IconButton
+    icon="trash"
+    tip="Delete"
+    label={`Delete ${templateRef(version)}`}
+    danger
+    disabled={busy}
+    onClick={() => onAsk({ action: "delete", id: version.id })}
+  />
 );
 
-/** A version that is not confirmed: its state in words, and what its link is for. */
-const UNFINISHED: Record<
-  string,
-  { badge: string; text: string; link: string }
-> = {
-  analyzing: { badge: "", text: "Analysing…", link: "Open" },
-  pending_review: {
-    badge: "badgeReady",
-    text: "Ready to review",
-    link: "Review",
-  },
-  failed: { badge: "badgeFailed", text: "Couldn't be read", link: "Open" },
+const ViewLink = ({ version }: { version: TemplateVersion }) => (
+  <IconLink
+    icon="view"
+    tip="View"
+    label={`View ${templateRef(version)}`}
+    href={`/templates/${version.id}`}
+  />
+);
+
+/** A version that is not confirmed: its state in words. */
+const UNFINISHED: Record<string, { badge: string; text: string }> = {
+  analyzing: { badge: "", text: "Analysing…" },
+  pending_review: { badge: "badgeReady", text: "Ready to review" },
+  failed: { badge: "badgeFailed", text: "Couldn't be read" },
 };
+
+/** A stopped analysis is `failed`, but it is not a failure: a neutral badge. */
+const STOPPED = { badge: "", text: "Stopped" };
 
 /** The templates on their way, so one left during its analysis is found again. */
 function Unfinished({
   versions,
   busy,
   onAsk,
-}: Pick<TemplateVersionsViewProps, "busy" | "onAsk"> & {
+  onStop,
+  onStartAgain,
+}: Pick<
+  TemplateVersionsViewProps,
+  "busy" | "onAsk" | "onStop" | "onStartAgain"
+> & {
   versions: TemplateVersion[];
 }) {
   return (
@@ -78,9 +121,10 @@ function Unfinished({
       <h2 id="unfinished-title">Not in use yet</h2>
       <ul className={`card ${styles.unfinished}`} aria-live="polite">
         {versions.map((v) => {
-          const state = UNFINISHED[v.status];
+          const state = isStoppedTemplate(v) ? STOPPED : UNFINISHED[v.status];
           if (state === undefined) return null;
           const uploaded = minuteOf(v.uploaded_at);
+          const ref = templateRef(v);
           return (
             <li key={v.id}>
               <span className={styles.state}>
@@ -90,26 +134,36 @@ function Unfinished({
                   <span className={`badge ${state.badge}`}>{state.text}</span>
                 )}
               </span>
-              <span className={`muted ${styles.uploaded}`}>
-                Uploaded {uploaded} by {personOf(v.uploaded_by)}
+              <span className={styles.uploaded}>
+                {v.name && <strong className={styles.name}>{v.name}</strong>}
+                <Description version={v} />
+                <span className="muted">
+                  Uploaded {uploaded} by {personOf(v.uploaded_by)}
+                </span>
               </span>
-              <span className={styles.actions}>
-                <Link
-                  href={`/templates/${v.id}`}
-                  className="buttonLink"
-                  aria-label={`${state.link} the template uploaded ${uploaded}`}
-                >
-                  {state.link}
-                </Link>
-                <button
-                  type="button"
-                  className={buttons.quietDanger}
-                  aria-label={`Delete the template uploaded ${uploaded}`}
-                  onClick={() => onAsk({ action: "delete", id: v.id })}
-                  disabled={busy}
-                >
-                  Delete
-                </button>
+              <span className={buttons.row}>
+                <ViewLink version={v} />
+                {v.status === "analyzing" && (
+                  <button
+                    type="button"
+                    aria-label={`Stop the analysis of ${ref}`}
+                    onClick={() => onStop(v.id)}
+                    disabled={busy}
+                  >
+                    Stop
+                  </button>
+                )}
+                {v.status === "failed" && (
+                  <button
+                    type="button"
+                    aria-label={`Start the analysis of ${ref} again`}
+                    onClick={() => onStartAgain(v.id)}
+                    disabled={busy}
+                  >
+                    Start again
+                  </button>
+                )}
+                <DeleteButton version={v} busy={busy} onAsk={onAsk} />
               </span>
             </li>
           );
@@ -121,7 +175,7 @@ function Unfinished({
 
 /** The unfinished ones, the version in use, then a table of the earlier ones. All state lives in TemplateVersionsPanel. */
 export function TemplateVersionsView(props: TemplateVersionsViewProps) {
-  const { versions, problem, asking, busy, error, done } = props;
+  const { versions, problem, asking, busy, error, done, failure } = props;
 
   if (versions === null) {
     return problem !== undefined ? (
@@ -140,9 +194,24 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
 
   return (
     <>
-      <Toast message={done} onDismiss={props.onDismissDone} />
+      {/* One toast at a time, so two never sit on top of each other. */}
+      {failure ? (
+        <Toast
+          tone="error"
+          message={failureText(failure, versions)}
+          onDismiss={props.onDismissFailure}
+        />
+      ) : (
+        <Toast message={done} onDismiss={props.onDismissDone} />
+      )}
       {unfinished.length > 0 && (
-        <Unfinished versions={unfinished} busy={busy} onAsk={props.onAsk} />
+        <Unfinished
+          versions={unfinished}
+          busy={busy}
+          onAsk={props.onAsk}
+          onStop={props.onStop}
+          onStartAgain={props.onStartAgain}
+        />
       )}
       {confirmed.length === 0 ? (
         <p className="card muted">
@@ -159,11 +228,15 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
             >
               <div className={styles.currentText}>
                 <p className={styles.currentTitle}>
-                  <strong>Version {current.number}</strong>
+                  <strong>{templateTitle(current)}</strong>
+                  {current.name && (
+                    <span className="muted">Version {current.number}</span>
+                  )}
                   <Tooltip text="New reports are made with this template.">
                     <span className="badge badgeBrand">In use</span>
                   </Tooltip>
                 </p>
+                <Description version={current} />
                 <p className="muted">
                   Uploaded {dayOf(current.uploaded_at)} by{" "}
                   {personOf(current.uploaded_by)}. Confirmed{" "}
@@ -177,8 +250,8 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
                 )}
               </div>
               <div className={styles.currentLinks}>
-                <ViewLink version={current} />
                 <Downloads version={current} />
+                <ViewLink version={current} />
               </div>
             </article>
           )}
@@ -189,9 +262,7 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
                 <table aria-labelledby="earlier-title">
                   <thead>
                     <tr>
-                      <th scope="col" className={styles.colVersion}>
-                        Version
-                      </th>
+                      <th scope="col">Version</th>
                       <th scope="col" className={styles.colDay}>
                         Uploaded
                       </th>
@@ -201,13 +272,23 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
                       <th scope="col" className={styles.colFiles}>
                         Files
                       </th>
-                      <th scope="col">Actions</th>
+                      <th scope="col" className={styles.colActions}>
+                        Actions
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {earlier.map((v) => (
                       <tr key={v.id}>
-                        <th scope="row">Version {v.number}</th>
+                        <th scope="row">
+                          {templateTitle(v)}
+                          {v.name && (
+                            <span className={`muted ${styles.by}`}>
+                              Version {v.number}
+                            </span>
+                          )}
+                          <Description version={v} />
+                        </th>
                         <td>
                           {dayOf(v.uploaded_at)}
                           <span className={`muted ${styles.by}`}>
@@ -224,7 +305,7 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
                           <Downloads version={v} />
                         </td>
                         <td>
-                          <div className={styles.actions}>
+                          <div className={buttons.row}>
                             <ViewLink version={v} />
                             <button
                               type="button"
@@ -235,17 +316,11 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
                             >
                               Use this version
                             </button>
-                            <button
-                              type="button"
-                              className={buttons.quietDanger}
-                              aria-label={`Delete version ${v.number}`}
-                              onClick={() =>
-                                props.onAsk({ action: "delete", id: v.id })
-                              }
-                              disabled={busy}
-                            >
-                              Delete
-                            </button>
+                            <DeleteButton
+                              version={v}
+                              busy={busy}
+                              onAsk={props.onAsk}
+                            />
                           </div>
                         </td>
                       </tr>
@@ -261,9 +336,9 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
       {chosen !== undefined && asking?.action === "delete" && (
         <DeleteDialog
           title={
-            chosen.number === null
+            chosen.number === null && !chosen.name
               ? "Delete this template?"
-              : `Delete version ${chosen.number}?`
+              : `Delete ${templateRef(chosen)}?`
           }
           details={
             chosen.number === null
@@ -278,7 +353,7 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
       )}
       {chosen !== undefined && asking?.action === "activate" && (
         <Modal labelledBy="activate-title" onClose={() => props.onAsk(null)}>
-          <h2 id="activate-title">Use version {chosen.number}?</h2>
+          <h2 id="activate-title">Use {templateRef(chosen)}?</h2>
           <p>
             New reports will use it from now on. Reports made with another
             version show as Outdated until you generate them again.
@@ -298,4 +373,14 @@ export function TemplateVersionsView(props: TemplateVersionsViewProps) {
       )}
     </>
   );
+}
+
+/** The words of a refused stop or start again, naming the template. */
+function failureText(failure: Failure, versions: TemplateVersion[]): string {
+  const version = versions.find((v) => v.id === failure.id);
+  const words = failure.stop
+    ? stopTemplateMessage(failure.code)
+    : templateMessage(failure.code);
+  const who = version ? templateRef(version) : "this template";
+  return `${who[0].toUpperCase()}${who.slice(1)}: ${words}`;
 }

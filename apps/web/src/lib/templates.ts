@@ -3,6 +3,8 @@
  * an upload, the choices a Manager makes, and the plain-language texts. No server-only code
  * here: the browser uses this file. The API checks everything again.
  */
+import { readableDay, readableMinute } from "./dates";
+
 export const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024;
 
 export type WhenMissing = "remove_line" | "keep_label_blank";
@@ -34,8 +36,13 @@ export type ReviewTree = {
 export type TemplateReview = {
   id: string;
   status: string;
-  /** An error code when the analysis failed. */
+  /** An error code when the analysis failed, or STOPPED when the user stopped it. */
   note: string | null;
+  /** What the Manager called it, if anything. */
+  name: string | null;
+  description: string | null;
+  /** Null until the template is confirmed. */
+  number: number | null;
   /** Null until the analysis has finished. */
   tree: ReviewTree | null;
 };
@@ -45,7 +52,11 @@ export type TemplateVersion = {
   id: string;
   number: number | null;
   status: string;
+  /** An error code when the analysis failed, or STOPPED when the user stopped it. */
   note: string | null;
+  /** What the Manager called it, and a short description. Either may be missing. */
+  name: string | null;
+  description: string | null;
   /** An email, or null when the account no longer exists. */
   uploaded_by: string | null;
   uploaded_at: string | null;
@@ -53,6 +64,49 @@ export type TemplateVersion = {
   confirmed_at: string | null;
   in_use: boolean;
 };
+
+/** The longest name and description the API takes. */
+export const NAME_MAX = 80;
+export const DESCRIPTION_MAX = 200;
+
+/** The note of a template whose analysis the user stopped. It is `failed`, but not a failure. */
+export const STOPPED = "STOPPED";
+
+export const isStoppedTemplate = (v: { status: string; note: string | null }) =>
+  v.status === "failed" && v.note === STOPPED;
+
+/**
+ * What to call a template: its name, else "Version N", else the minute it was uploaded.
+ * The version number is shown next to the name by the pages, not here.
+ */
+export function templateTitle(v: {
+  name: string | null;
+  number: number | null;
+  uploaded_at?: string | null;
+}): string {
+  if (v.name) return v.name;
+  if (v.number !== null) return `Version ${v.number}`;
+  return v.uploaded_at
+    ? `Template uploaded ${minuteOf(v.uploaded_at)}`
+    : "This template";
+}
+
+/**
+ * One template named inside a sentence or a label: "Sales (version 3)", "Sales", "version 3",
+ * or "the template uploaded <minute>" when it has neither a name nor a number.
+ */
+export function templateRef(v: {
+  name: string | null;
+  number: number | null;
+  uploaded_at?: string | null;
+}): string {
+  if (v.name)
+    return v.number === null ? v.name : `${v.name} (version ${v.number})`;
+  if (v.number !== null) return `version ${v.number}`;
+  return v.uploaded_at
+    ? `the template uploaded ${minuteOf(v.uploaded_at)}`
+    : "this template";
+}
 
 /** What the Manager has chosen, by key. It starts as the analyzer's suggestion. */
 export type Choices = {
@@ -177,11 +231,11 @@ export const personOf = (email: string | null): string =>
 
 /** A date and time in UTC, to tell apart two uploads of the same day. */
 export const minuteOf = (iso: string | null): string =>
-  iso === null ? "–" : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+  iso === null ? "–" : readableMinute(iso);
 
-/** A date as YYYY-MM-DD in UTC, so every viewer sees the same day. */
+/** A day in UTC, so every viewer sees the same day. */
 export const dayOf = (iso: string | null): string =>
-  iso === null ? "–" : iso.slice(0, 10);
+  iso === null ? "–" : readableDay(iso);
 
 const SOURCES: Record<string, string> = {
   cv: "From the CV",
@@ -221,10 +275,18 @@ const MESSAGES: Record<string, string> = {
   AI_REJECTED_CONTENT:
     "The AI service declined to process this template. Please check the file.",
   INVALID_STATE: "This template is in use or has changed. Reload the page.",
+  INVALID_INPUT: `The name can have up to ${NAME_MAX} characters and the description up to ${DESCRIPTION_MAX}.`,
   NOT_FOUND: "We couldn't find that template. Go back and try again.",
   FORBIDDEN: "Your role doesn't allow this action.",
   UNAUTHENTICATED: "Your session has ended. Sign in again.",
 };
+
+/** The same for "Stop": the analysis is no longer running, so there is nothing to stop. */
+export function stopTemplateMessage(code: string | null | undefined): string {
+  if (code === "INVALID_STATE")
+    return "This analysis has already finished. Refresh the page.";
+  return templateMessage(code);
+}
 
 export function templateMessage(code: string | null | undefined): string {
   return (code != null && MESSAGES[code]) || GENERIC_MESSAGE;

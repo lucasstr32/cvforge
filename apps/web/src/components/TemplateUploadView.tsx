@@ -60,7 +60,7 @@ export function TemplateUploadView({
         lines={4}
       />
       <button type="submit" disabled={busy}>
-        {busy ? <Spinner label="Uploading…" /> : "Upload and analyze"}
+        {busy ? <Spinner label="Uploading…" /> : "Upload and analyse"}
       </button>
     </form>
   );

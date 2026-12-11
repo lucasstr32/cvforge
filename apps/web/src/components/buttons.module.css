@@ -1,4 +1,31 @@
-/* A button for something that cannot be undone: quiet until it is looked at. */
+/* The looks of a button beyond the plain one in globals.css. One rule for the whole app:
+   - View, edit, delete, download and upload each have one icon, the same everywhere.
+   - In a row or a card the icon stands alone, with a tooltip and a spoken name that says which
+     item it is for. In a page header and a toolbar it comes with words.
+   - Actions with no obvious icon (Use this version, Generate again, Stop, Block) are words.
+   - Delete is the last of its row and quiet. Its dialog has the filled red button. */
+
+/* The main action of a page or a dialog. Submit buttons have this look already. */
+.primary {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.primary:not(:disabled):hover {
+  background: var(--brand-hover);
+}
+
+/* The button in a dialog that does what cannot be undone. */
+.danger {
+  background: var(--danger-fill);
+  color: var(--on-brand);
+}
+
+.danger:not(:disabled):hover {
+  background: var(--danger-fill-hover);
+}
+
+/* The button that asks for something that cannot be undone: quiet until it is looked at. */
 .quietDanger {
   background: transparent;
   color: var(--danger);
@@ -6,4 +33,56 @@
 
 .quietDanger:not(:disabled):hover {
   background: var(--surface-hover);
+}
+
+/* A round button, link or file label that holds only an icon. */
+.icon {
+  position: relative; /* holds the hidden input of a file label */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: var(--foreground);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.icon:not(:disabled):hover {
+  background: var(--secondary-hover);
+  color: var(--foreground);
+}
+
+.icon:disabled,
+.icon[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The label of a file input: the input has the focus, the label shows it. */
+.icon:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.icon.quietDanger {
+  background: transparent;
+  color: var(--danger);
+}
+
+.icon.quietDanger:not(:disabled):hover {
+  background: var(--surface-hover);
+  color: var(--danger);
+}
+
+/* The icon buttons and word buttons of one row or card. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }

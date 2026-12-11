@@ -1,3 +1,4 @@
+import buttons from "./buttons.module.css";
 import styles from "./DialogButtons.module.css";
 
 type DialogButtonsProps = {
@@ -28,7 +29,7 @@ export function DialogButtons({
       </button>
       <button
         type="button"
-        className={danger ? styles.danger : styles.confirm}
+        className={`${styles.action} ${danger ? buttons.danger : buttons.primary}`}
         onClick={onConfirm}
         disabled={busy}
         data-label={confirmLabel}

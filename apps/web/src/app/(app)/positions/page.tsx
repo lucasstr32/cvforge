@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
+import { PageLoading } from "@/components/ui/PageLoading";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PositionsView } from "@/components/PositionsView";
 import { apiFetch } from "@/lib/api";
 import type { CreateFailure } from "@/lib/position-errors";
 import { createPosition, listPositions } from "@/lib/positions";
+
+export const metadata: Metadata = { title: "Positions" };
 
 // The API checks the role and the lengths again; this only passes the form on. A failure
 // answers with the code and what was typed, so the form keeps it; only the code crosses.
@@ -23,7 +27,7 @@ async function createPositionAction(
 export default function PositionsPage() {
   // The list is request data, so it is read behind a boundary.
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PageLoading />}>
       <PositionsContent />
     </Suspense>
   );

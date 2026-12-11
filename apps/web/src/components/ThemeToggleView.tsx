@@ -1,3 +1,5 @@
+import { Tooltip } from "./Tooltip";
+import { Icon } from "./ui/Icon";
 import styles from "./ThemeToggleView.module.css";
 
 /**
@@ -6,19 +8,20 @@ import styles from "./ThemeToggleView.module.css";
  */
 export function ThemeToggleView({ onToggle }: { onToggle: () => void }) {
   return (
-    <button
-      type="button"
-      className={styles.toggle}
-      aria-label="Switch between light and dark theme"
-      title="Switch between light and dark theme"
-      onClick={onToggle}
-    >
-      <span data-icon="sun" className={styles.sun} aria-hidden="true">
-        ☀
-      </span>
-      <span data-icon="moon" className={styles.moon} aria-hidden="true">
-        ☾
-      </span>
-    </button>
+    <Tooltip text="Switch between light and dark theme" interactive>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-label="Switch between light and dark theme"
+        onClick={onToggle}
+      >
+        <span data-icon="sun" className={styles.sun} aria-hidden="true">
+          <Icon name="sun" />
+        </span>
+        <span data-icon="moon" className={styles.moon} aria-hidden="true">
+          <Icon name="moon" />
+        </span>
+      </button>
+    </Tooltip>
   );
 }

@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { PublicShell } from "@/components/PublicShell";
 import { SetupPanel } from "@/components/SetupPanel";
 import { SignedInGate } from "@/components/SignedInGate";
+
+export const metadata: Metadata = { title: "Set up" };
 
 /** True while no active Manager exists. Any failure counts as closed. */
 async function setupIsOpen(): Promise<boolean> {

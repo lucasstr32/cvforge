@@ -1,15 +1,22 @@
 import Link from "next/link";
 import {
   elementOf,
+  isStoppedTemplate,
+  stopTemplateMessage,
   templateMessage,
+  templateRef,
+  templateTitle,
   treeSummary,
   type Choices,
   type Selected,
   type TemplateReview,
 } from "../lib/templates";
 import { AnalysingNotice } from "./AnalysingNotice";
+import buttons from "./buttons.module.css";
+import { DeleteDialog } from "./DeleteDialog";
 import { DialogButtons } from "./DialogButtons";
 import { DocumentViewer } from "./DocumentViewer";
+import { EditDetailsDialog } from "./EditDetailsDialog";
 import { Modal } from "./Modal";
 import { ReviewList, type ReviewListProps } from "./ReviewList";
 import { Spinner } from "./Spinner";
@@ -42,18 +49,77 @@ type TemplateReviewViewProps = Pick<
   preview: Preview;
   /** The choices to draw the sample with, as the preview route takes them. */
   previewBody: string;
-  dialog: "confirm" | "cancel" | null;
-  /** The code of a failed confirm, cancel or retry, if any. */
+  dialog: "confirm" | "cancel" | "details" | null;
+  /** The code of a failed confirm, cancel, retry, stop or save of details, if any. */
   error: string | undefined;
   finished: Finished | undefined;
   onPreview: (preview: Preview) => void;
-  onDialog: (dialog: "confirm" | "cancel" | null) => void;
+  onDialog: (dialog: "confirm" | "cancel" | "details" | null) => void;
+  onSaveDetails: (details: { name: string; description: string }) => void;
+  onStop: () => void;
   onConfirm: () => void;
   onCancel: () => void;
   onRetry: () => void;
 };
 
 const BACK = { href: "/templates", label: "Templates" };
+
+/**
+ * What the page is for, under the name and description of the template. The title of the page
+ * stays "Review" or "Confirmed": the name says which template, and the number stays visible.
+ */
+function About({
+  review,
+  children,
+}: {
+  review: TemplateReview;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <span className={styles.about}>
+        <strong>{templateTitle(review)}</strong>
+        {review.name && review.number !== null && ` · Version ${review.number}`}
+      </span>
+      {review.description && (
+        <span className={styles.about}>{review.description}</span>
+      )}
+      <span className={styles.about}>{children}</span>
+    </>
+  );
+}
+
+/** The dialog that changes the name and description. Open only while `dialog` says so. */
+function DetailsDialog(
+  props: TemplateReviewViewProps & { review: TemplateReview },
+) {
+  if (props.dialog !== "details") return null;
+  const { review } = props;
+  return (
+    <EditDetailsDialog
+      label={templateRef(review)}
+      name={review.name}
+      description={review.description}
+      busy={props.busy}
+      error={props.error}
+      onSave={props.onSaveDetails}
+      onCancel={() => props.onDialog(null)}
+    />
+  );
+}
+
+const EditButton = ({
+  onClick,
+  busy,
+}: {
+  onClick: () => void;
+  busy: boolean;
+}) => (
+  <button type="button" onClick={onClick} disabled={busy}>
+    <Icon name="edit" />
+    Edit details
+  </button>
+);
 
 /**
  * The page of one template, in plain words for a Manager: the document on one side, what to do
@@ -82,7 +148,10 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
   }
   if (finished?.kind === "cancelled" || review?.status === "cancelled") {
     return (
-      <Notice title="This template was discarded." text="Its file was deleted.">
+      <Notice
+        title="This template was deleted."
+        text="Its file was deleted too."
+      >
         <Link href="/templates" className="buttonLink">
           Back to templates
         </Link>
@@ -105,6 +174,41 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
       </p>
     );
   }
+  if (isStoppedTemplate(review)) {
+    return (
+      <Notice
+        title="The analysis was stopped"
+        text="Nothing was kept from it. You can start it again."
+      >
+        <Link href="/templates" className="buttonLink">
+          Upload another template
+        </Link>
+        <button
+          type="button"
+          className={buttons.primary}
+          onClick={props.onRetry}
+          disabled={props.busy}
+        >
+          {props.busy ? "Starting…" : "Start again"}
+        </button>
+        <EditButton
+          onClick={() => props.onDialog("details")}
+          busy={props.busy}
+        />
+        <DetailsDialog {...props} review={review} />
+        <div className={styles.full}>
+          <MessageLine
+            // A refusal of the dialog is told in the dialog, not here too.
+            error={
+              props.error === undefined || props.dialog !== null
+                ? undefined
+                : templateMessage(props.error)
+            }
+          />
+        </div>
+      </Notice>
+    );
+  }
   if (review.status === "failed") {
     return (
       <Notice
@@ -116,16 +220,22 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
         </Link>
         <button
           type="button"
-          className={styles.primary}
+          className={buttons.primary}
           onClick={props.onRetry}
           disabled={props.busy}
         >
-          {props.busy ? "Retrying…" : "Retry analysis"}
+          {props.busy ? "Starting…" : "Start again"}
         </button>
+        <EditButton
+          onClick={() => props.onDialog("details")}
+          busy={props.busy}
+        />
+        <DetailsDialog {...props} review={review} />
         <div className={styles.full}>
           <MessageLine
+            // A refusal of the dialog is told in the dialog, not here too.
             error={
-              props.error === undefined
+              props.error === undefined || props.dialog !== null
                 ? undefined
                 : templateMessage(props.error)
             }
@@ -140,7 +250,17 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
         <PageHeader
           back={BACK}
           title="Review the new template"
-          description="This is the file you uploaded. Nothing changes until you confirm."
+          description={
+            <About review={review}>
+              This is the file you uploaded. Nothing changes until you confirm.
+            </About>
+          }
+          actions={
+            <EditButton
+              onClick={() => props.onDialog("details")}
+              busy={props.busy}
+            />
+          }
         />
         <div className={styles.columns}>
           <div className={styles.document}>
@@ -149,12 +269,29 @@ export function TemplateReviewView(props: TemplateReviewViewProps) {
               label="The uploaded template"
             />
           </div>
-          <AnalysingNotice />
+          <AnalysingNotice
+            onStop={props.onStop}
+            stopping={props.busy}
+            // A refusal of the dialog is told in the dialog, not here too.
+            error={
+              props.error !== undefined && props.dialog === null
+                ? stopTemplateMessage(props.error)
+                : undefined
+            }
+          />
         </div>
+        <DetailsDialog {...props} review={review} />
       </>
     );
   }
-  return <Review {...props} tree={review.tree} status={review.status} />;
+  return (
+    <Review
+      {...props}
+      review={review}
+      tree={review.tree}
+      status={review.status}
+    />
+  );
 }
 
 /** A short message in the place of the review, with what to do next. */
@@ -187,11 +324,12 @@ function Notice({
 
 function Review(
   props: TemplateReviewViewProps & {
+    review: TemplateReview;
     tree: NonNullable<TemplateReview["tree"]>;
     status: string;
   },
 ) {
-  const { id, tree, status, choices, dialog, busy, preview } = props;
+  const { id, review, tree, status, choices, dialog, busy, preview } = props;
   const readOnly = status !== "pending_review";
   const element = elementOf(tree, choices, props.selected);
   const error =
@@ -202,30 +340,37 @@ function Review(
         back={BACK}
         title={readOnly ? "Confirmed template" : "Review the new template"}
         description={
-          readOnly
-            ? "A sample report, and what happens when a CV has no value."
-            : `${treeSummary(tree)} Check the sample report, then use the template.`
+          <About review={review}>
+            {readOnly
+              ? "A sample report, and what happens when a CV has no value."
+              : `${treeSummary(tree)} Check the sample report, then use the template.`}
+          </About>
         }
         actions={
-          !readOnly && (
-            <>
-              <button
-                type="button"
-                onClick={() => props.onDialog("cancel")}
-                disabled={busy}
-              >
-                Discard
-              </button>
-              <button
-                type="button"
-                className={styles.primary}
-                onClick={() => props.onDialog("confirm")}
-                disabled={busy}
-              >
-                Use this template
-              </button>
-            </>
-          )
+          <>
+            <EditButton onClick={() => props.onDialog("details")} busy={busy} />
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  className={buttons.quietDanger}
+                  onClick={() => props.onDialog("cancel")}
+                  disabled={busy}
+                >
+                  <Icon name="trash" />
+                  Delete template
+                </button>
+                <button
+                  type="button"
+                  className={buttons.primary}
+                  onClick={() => props.onDialog("confirm")}
+                  disabled={busy}
+                >
+                  Use this template
+                </button>
+              </>
+            )}
+          </>
         }
       />
 
@@ -271,12 +416,13 @@ function Review(
         <ReviewList {...props} readOnly={readOnly} />
       </div>
 
+      <DetailsDialog {...props} review={review} />
       {dialog === "confirm" && (
         <Modal labelledBy="dialog-title" onClose={() => props.onDialog(null)}>
           <h2 id="dialog-title">Use this template?</h2>
           <p>
-            New reports will use it from now on. Positions that already have
-            reports keep the template they started with until you update them.
+            New reports will use it from now on. Reports made with another
+            version show as Outdated until you generate them again.
           </p>
           <MessageLine error={error} />
           <DialogButtons
@@ -289,19 +435,14 @@ function Review(
         </Modal>
       )}
       {dialog === "cancel" && (
-        <Modal labelledBy="dialog-title" onClose={() => props.onDialog(null)}>
-          <h2 id="dialog-title">Discard this template?</h2>
-          <p>The uploaded file will be deleted. This cannot be undone.</p>
-          <MessageLine error={error} />
-          <DialogButtons
-            confirmLabel="Yes, discard it"
-            busyLabel="Discarding…"
-            danger
-            busy={busy}
-            onConfirm={props.onCancel}
-            onCancel={() => props.onDialog(null)}
-          />
-        </Modal>
+        <DeleteDialog
+          title="Delete this template?"
+          details="The uploaded file will be permanently deleted."
+          busy={busy}
+          error={props.error}
+          onConfirm={props.onCancel}
+          onCancel={() => props.onDialog(null)}
+        />
       )}
     </>
   );

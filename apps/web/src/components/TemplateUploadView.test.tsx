@@ -25,7 +25,7 @@ describe("TemplateUploadView", () => {
     expect(html).not.toContain("multiple");
     expect(html).toContain("5 MB");
     expect(html).toContain("Nothing changes until you confirm");
-    expect(html).toContain("Upload and analyze");
+    expect(html).toContain("Upload and analyse");
   });
 
   it("shows no error before anything went wrong", () => {

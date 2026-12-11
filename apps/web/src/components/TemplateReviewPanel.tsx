@@ -7,8 +7,13 @@ import {
   retryAnalysis,
   watchReview,
 } from "../lib/template-review-client";
-import { deleteTemplate } from "../lib/template-versions-client";
 import {
+  deleteTemplate,
+  editDetails,
+  stopTemplate,
+} from "../lib/template-versions-client";
+import {
+  STOPPED,
   changesFrom,
   elementOf,
   suggestedChoices,
@@ -33,7 +38,9 @@ export function TemplateReviewPanel({ id }: { id: string }) {
   const [edited, setEdited] = useState<Choices | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview>("with");
-  const [dialog, setDialog] = useState<"confirm" | "cancel" | null>(null);
+  const [dialog, setDialog] = useState<"confirm" | "cancel" | "details" | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [finished, setFinished] = useState<Finished>();
@@ -43,6 +50,29 @@ export function TemplateReviewPanel({ id }: { id: string }) {
   useEffect(
     () => watchReview(() => fetchReview(id), setReview, setProblem),
     [id, attempt],
+  );
+
+  // Next keeps a page the user left, hidden and with its state. The message of a finished
+  // review is for that moment only: opened again, the page shows the template as it is now.
+  useEffect(() => {
+    if (finished === undefined) return;
+    return () => {
+      setFinished(undefined);
+      setReview(null);
+      setEdited(null);
+      setSelected(null);
+      setPreview("with");
+    };
+  }, [finished]);
+
+  // The same for an open dialog, what was typed in it and a message about it: they belong to
+  // that visit only.
+  useEffect(
+    () => () => {
+      setDialog(null);
+      setError(undefined);
+    },
+    [],
   );
 
   const tree = review?.tree ?? null;
@@ -97,8 +127,41 @@ export function TemplateReviewPanel({ id }: { id: string }) {
     setError(undefined);
     const result = await retryAnalysis(id);
     if (result.ok) {
-      setReview({ id, status: "analyzing", note: null, tree: null });
+      setReview((now) =>
+        now ? { ...now, status: "analyzing", note: null, tree: null } : now,
+      );
       setAttempt((n) => n + 1);
+    } else {
+      setError(result.code ?? "UNKNOWN");
+    }
+    setBusy(false);
+  }
+
+  async function stop() {
+    setBusy(true);
+    setError(undefined);
+    const result = await stopTemplate(id);
+    if (result.ok) {
+      setReview((now) =>
+        now ? { ...now, status: "failed", note: STOPPED, tree: null } : now,
+      );
+    } else {
+      setError(result.code ?? "UNKNOWN");
+    }
+    // Asking again ends the polling that is running, whose answer may be older than the stop,
+    // and shows what the server says now.
+    setAttempt((n) => n + 1);
+    setBusy(false);
+  }
+
+  async function saveDetails(details: { name: string; description: string }) {
+    setBusy(true);
+    setError(undefined);
+    const result = await editDetails(id, details);
+    if (result.ok) {
+      const { name, description } = result;
+      setReview((now) => (now ? { ...now, name, description } : now));
+      setDialog(null);
     } else {
       setError(result.code ?? "UNKNOWN");
     }
@@ -140,6 +203,8 @@ export function TemplateReviewPanel({ id }: { id: string }) {
       onConfirm={confirm}
       onCancel={cancel}
       onRetry={retry}
+      onStop={stop}
+      onSaveDetails={saveDetails}
     />
   );
 }

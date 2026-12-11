@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  dayOf,
+  minuteOf,
+  isStoppedTemplate,
+  stopTemplateMessage,
+  templateTitle,
   MAX_TEMPLATE_BYTES,
   alwaysFilled,
   changeCount,
@@ -209,5 +214,73 @@ describe("checkTemplateFile", () => {
     expect(
       checkTemplateFile(info("t.docx", MAX_TEMPLATE_BYTES)),
     ).toBeUndefined();
+  });
+});
+
+describe("templateTitle", () => {
+  it("prefers the name", () => {
+    expect(
+      templateTitle({
+        name: "Sales",
+        number: 3,
+        uploaded_at: "2026-01-02T10:05:00Z",
+      }),
+    ).toBe("Sales");
+  });
+
+  it("falls back to the version number, then to the minute of the upload", () => {
+    expect(templateTitle({ name: null, number: 3 })).toBe("Version 3");
+    expect(
+      templateTitle({
+        name: null,
+        number: null,
+        uploaded_at: "2026-01-02T10:05:00Z",
+      }),
+    ).toBe("Template uploaded 2 Jan 2026, 10:05 UTC");
+  });
+
+  it("treats an empty name as none", () => {
+    expect(templateTitle({ name: "", number: 2 })).toBe("Version 2");
+  });
+});
+
+describe("a stopped template", () => {
+  it("is a failed one whose note is STOPPED, and no other", () => {
+    expect(isStoppedTemplate({ status: "failed", note: "STOPPED" })).toBe(true);
+    expect(isStoppedTemplate({ status: "failed", note: "AI_BUSY" })).toBe(
+      false,
+    );
+    expect(isStoppedTemplate({ status: "analyzing", note: "STOPPED" })).toBe(
+      false,
+    );
+  });
+
+  it("has its own words for an analysis that already finished", () => {
+    expect(stopTemplateMessage("INVALID_STATE")).toBe(
+      "This analysis has already finished. Refresh the page.",
+    );
+    expect(stopTemplateMessage("FORBIDDEN")).toBe(
+      "Your role doesn't allow this action.",
+    );
+  });
+});
+
+describe("the message for refused details", () => {
+  it("states the limits", () => {
+    expect(templateMessage("INVALID_INPUT")).toBe(
+      "The name can have up to 80 characters and the description up to 200.",
+    );
+  });
+});
+
+describe("dayOf and minuteOf", () => {
+  it("write a dash for a missing date", () => {
+    expect(dayOf(null)).toBe("–");
+    expect(minuteOf(null)).toBe("–");
+  });
+
+  it("use the readable formats", () => {
+    expect(dayOf("2026-01-02T10:05:00Z")).toBe("2 Jan 2026");
+    expect(minuteOf("2026-01-02T10:05:00Z")).toBe("2 Jan 2026, 10:05 UTC");
   });
 });

@@ -1,13 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { TemplateVersion } from "../lib/templates";
-import { TemplateVersionsView, type Asking } from "./TemplateVersionsView";
+import {
+  TemplateVersionsView,
+  type Asking,
+  type Failure,
+} from "./TemplateVersionsView";
 
 const V2: TemplateVersion = {
   id: "22222222-2222-2222-2222-222222222222",
   number: 2,
   status: "confirmed",
   note: null,
+  name: null,
+  description: null,
   uploaded_by: "ana@example.test",
   uploaded_at: "2026-03-04T10:00:00Z",
   confirmed_by: "ben@example.test",
@@ -43,6 +49,7 @@ type Options = {
   busy?: boolean;
   error?: string;
   done?: string;
+  failure?: Failure;
 };
 
 function render(options: Options = {}) {
@@ -54,9 +61,13 @@ function render(options: Options = {}) {
       busy={options.busy ?? false}
       error={options.error}
       done={options.done}
+      failure={options.failure}
       onAsk={() => {}}
       onConfirm={() => {}}
+      onStop={() => {}}
+      onStartAgain={() => {}}
       onDismissDone={() => {}}
+      onDismissFailure={() => {}}
     />,
   );
 }
@@ -84,8 +95,8 @@ describe("TemplateVersionsView", () => {
 
     expect(html).toContain("Version 2");
     expect(html).toContain("Version 1");
-    expect(html).toContain("2026-03-04");
-    expect(html).toContain("2026-03-05");
+    expect(html).toContain("4 Mar 2026");
+    expect(html).toContain("5 Mar 2026");
     expect(html).toContain("by ana@example.test");
     expect(html).toContain("by ben@example.test");
     expect(html).not.toContain("Positions using it"); // No pinned count
@@ -122,7 +133,26 @@ describe("TemplateVersionsView", () => {
 
     for (const v of [V1, V2])
       expect(html).toContain(`href="/templates/${v.id}"`);
-    expect(html.match(/>View</g)).toHaveLength(2);
+    for (const n of [1, 2])
+      expect(html).toContain(`aria-label="View version ${n}"`);
+  });
+
+  it("shows view and delete as icons, with no edit (that is on the template page), each with its name in a tooltip", () => {
+    const html = render();
+    const row = html.slice(html.indexOf("<tbody"), html.indexOf("</tbody>"));
+
+    for (const [label, tip] of [
+      ["View version 1", "View"],
+      ["Delete version 1", "Delete"],
+    ]) {
+      const control = row.slice(row.indexOf(`aria-label="${label}"`));
+      // Only the drawing inside the control, then the tooltip with the word.
+      expect(control).toMatch(
+        new RegExp(`^[^>]*><svg.*?</svg></(a|button)><span[^>]*>${tip}</span>`),
+      );
+    }
+    expect(html).not.toContain("Edit details");
+    expect(row).toContain(">Use this version</button>"); // no obvious icon: in words
   });
 
   it("has no table of earlier versions when only one version exists", () => {
@@ -200,9 +230,9 @@ describe("TemplateVersionsView", () => {
   });
 
   it.each([
-    ["analyzing", "Analysing…", "Open"],
-    ["pending_review", "Ready to review", "Review"],
-    ["failed", "Couldn&#x27;t be read", "Open"],
+    ["analyzing", "Analysing…", "View"],
+    ["pending_review", "Ready to review", "View"],
+    ["failed", "Couldn&#x27;t be read", "View"],
   ])("lists a template that is %s, with its link", (status, text, link) => {
     const version = unfinished(status);
 
@@ -211,10 +241,13 @@ describe("TemplateVersionsView", () => {
     const list = html.slice(html.indexOf("<ul"), html.indexOf("</ul>"));
     expect(html).toContain("Not in use yet");
     expect(list).toContain(text);
-    expect(list).toContain("Uploaded 2026-01-02 10:00 UTC by ana@example.test");
+    expect(list).toContain(
+      "Uploaded 2 Jan 2026, 10:00 UTC by ana@example.test",
+    );
     expect(list).toContain(`href="/templates/${version.id}"`);
-    expect(list).toContain(`>${link}</a>`);
-    expect(list).toContain(">Delete</button>");
+    const ref = "the template uploaded 2 Jan 2026, 10:00 UTC";
+    for (const action of [link, "Delete"])
+      expect(list).toContain(`aria-label="${action} ${ref}"`);
   });
 
   it("has no such list when every template is confirmed", () => {
@@ -255,5 +288,87 @@ describe("TemplateVersionsView", () => {
 
     expect(html).toContain("Delete this template?");
     expect(html).toContain("in use, so it can&#x27;t be deleted");
+  });
+
+  describe("stop and start again", () => {
+    it("offers Stop while a template is analysed and Start again once it failed", () => {
+      const html = render({
+        versions: [
+          unfinished("analyzing", "a1"),
+          unfinished("failed", "f1"),
+          V2,
+        ],
+      });
+      expect(html.match(/>Stop</g)).toHaveLength(1);
+      expect(html.match(/>Start again</g)).toHaveLength(1);
+      expect(html).toContain("Stop the analysis of the template uploaded");
+    });
+
+    it("shows a stopped template as Stopped in a neutral badge, not as a failure", () => {
+      const html = render({
+        versions: [{ ...unfinished("failed"), note: "STOPPED" }, V2],
+      });
+      expect(html).toContain(">Stopped<");
+      expect(html).not.toContain("Couldn&#x27;t be read");
+      expect(html).not.toContain("badgeFailed");
+      expect(html).toContain(">Start again<");
+    });
+
+    it("tells a refused stop in an error toast that names the template", () => {
+      const html = render({
+        versions: [unfinished("analyzing", "a1"), V2],
+        failure: { id: "a1", code: "INVALID_STATE", stop: true },
+      });
+      expect(html).toContain('role="alert"');
+      expect(html).toContain(
+        "The template uploaded 2 Jan 2026, 10:00 UTC: This analysis has already finished.",
+      );
+    });
+
+    it("words a refused start again with the general messages", () => {
+      const html = render({
+        versions: [unfinished("failed", "f1"), V2],
+        failure: { id: "f1", code: "FORBIDDEN", stop: false },
+      });
+      expect(html).toContain("Your role doesn&#x27;t allow this action.");
+    });
+  });
+
+  describe("name and description", () => {
+    const named: TemplateVersion = {
+      ...V2,
+      name: "Sales <b>team</b>",
+      description: "For roles in sales & support",
+    };
+
+    it("shows them in the card in use, with the version number beside the name", () => {
+      const html = render({ versions: [named, V1] });
+      expect(html).toContain("Sales &lt;b&gt;team&lt;/b&gt;"); // escaped, not markup
+      expect(html).not.toContain("<b>team");
+      expect(html).toContain("For roles in sales &amp; support");
+      expect(html).toContain("Version 2");
+    });
+
+    it("shows them in the earlier versions table and in the unfinished list", () => {
+      const html = render({
+        versions: [
+          V2,
+          { ...V1, name: "Old layout", description: "Before the rebrand" },
+          {
+            ...unfinished("analyzing"),
+            name: "Draft",
+            description: "Not yet",
+          },
+        ],
+      });
+      expect(html).toContain("Old layout");
+      expect(html).toContain("Before the rebrand");
+      expect(html).toContain("Draft");
+      expect(html).toContain("Not yet");
+    });
+
+    it("falls back to Version N for a template without a name", () => {
+      expect(render()).toContain("Version 1");
+    });
   });
 });
