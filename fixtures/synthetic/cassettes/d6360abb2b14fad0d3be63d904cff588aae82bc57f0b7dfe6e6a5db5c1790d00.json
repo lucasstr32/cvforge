@@ -25,12 +25,12 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Ran inspection programmes."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
-          "value": "Wayne Components, Lakeside"
+          "value": "Wayne Components"
         },
         "positions": [
           {
@@ -85,10 +85,10 @@
       "value": "Lakeside, Northland"
     }
   },
-  "request_id": "resp_0f7c0691ce2dc26b016af875b932508196bbeddd851a5dd08d",
+  "request_id": "nxwba_63HYuhz7IPkem14AY",
   "usage": {
-    "input_tokens": 1300,
-    "output_tokens": 310,
-    "total_tokens": 1610
+    "input_tokens": 885,
+    "output_tokens": 612,
+    "total_tokens": 1497
   }
 }

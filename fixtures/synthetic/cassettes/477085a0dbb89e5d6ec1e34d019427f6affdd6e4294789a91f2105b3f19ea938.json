@@ -25,12 +25,12 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Built sales dashboards."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
-          "value": "Umbrella Retail, Rivertown"
+          "value": "Umbrella Retail"
         },
         "positions": [
           {
@@ -55,12 +55,12 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Managed a team of three analysts."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
-          "value": "Hooli Services, Rivertown"
+          "value": "Hooli Services"
         },
         "positions": [
           {
@@ -80,12 +80,12 @@
     ],
     "certifications": [],
     "current_employer": {
-      "status": "found",
-      "value": "Hooli Services"
+      "status": "not_in_cv",
+      "value": null
     },
     "current_role": {
-      "status": "found",
-      "value": "Analytics Lead"
+      "status": "not_in_cv",
+      "value": null
     },
     "driving_licence": {
       "status": "not_in_cv",
@@ -128,10 +128,10 @@
       "value": "Rivertown, Northland"
     }
   },
-  "request_id": "resp_01928bad67766db4016af875a5ea308197a775cd44cb25d8de",
+  "request_id": "kxwba-iPFMzmqtsPupevUA",
   "usage": {
-    "input_tokens": 1313,
-    "output_tokens": 458,
-    "total_tokens": 1771
+    "input_tokens": 912,
+    "output_tokens": 923,
+    "total_tokens": 1835
   }
 }

@@ -5,6 +5,7 @@ into the run it names, so the run's `rPr` is not touched. The rules are in
 docs/architecture.md, "Filling one paragraph".
 """
 
+from collections.abc import Iterator
 from typing import Any
 
 from lxml import etree
@@ -18,6 +19,7 @@ from reports_core.template.template_map import BlockEntry, Field, Slot
 
 _P, _PPR, _SECT, _TC = (f"{{{W}}}{name}" for name in ("p", "pPr", "sectPr", "tc"))
 _T, _TAB = f"{{{W}}}t", f"{{{W}}}tab"
+_BOOKMARK_START, _BOOKMARK_END = f"{{{W}}}bookmarkStart", f"{{{W}}}bookmarkEnd"
 
 Range = tuple[int, int, int]  # run index, start, end
 
@@ -92,6 +94,42 @@ def remove_paragraph(p: etree._Element) -> None:
         parent.remove(p)
 
 
+def _bookmark(key: str, ids: Iterator[int]) -> list[etree._Element]:
+    """An empty bookmark `el.<key>.<n>`: a start and its end, side by side. `n` is the next id,
+    so names and ids are unique. Invisible in Word."""
+    number = next(ids)
+    attrs = {f"{{{W}}}id": str(number)}
+    start = etree.Element(_BOOKMARK_START, {**attrs, f"{{{W}}}name": f"el.{key}.{number}"})
+    return [start, etree.Element(_BOOKMARK_END, attrs)]
+
+
+def mark_slots(p: etree._Element, entry: BlockEntry, ids: Iterator[int]) -> None:
+    """Puts a bookmark before the run of each slot, so a viewer can find the field on this line.
+    Called after the line is filled: filling keeps the runs."""
+    runs = [run for run, _ in paragraph_runs(p)]
+    for slot in entry.slots:
+        for mark in _bookmark(slot.field, ids):
+            runs[slot.run].addprevious(mark)
+
+
+def mark_paragraph(p: etree._Element, key: str, ids: Iterator[int]) -> None:
+    """Puts a bookmark for `key` in the paragraph, after its properties."""
+    at = 1 if len(p) and p[0].tag == _PPR else 0
+    for offset, mark in enumerate(_bookmark(key, ids)):
+        p.insert(at + offset, mark)
+
+
+def _filled(field: Field, value: dict[str, Any], mask: str) -> str:
+    """The value, with the spaces or tab at the edges of the text it replaces. They separate it
+    from what is next to it: without them " Company Name" would end up glued to its dates."""
+    core = mask.strip()
+    text = slot_text(field, value, core)
+    if not core:
+        return text
+    before, after = mask[: mask.index(core)], mask[len(mask.rstrip()) :]
+    return f"{before}{text}{after}"
+
+
 def apply_line(
     p: etree._Element,
     entry: BlockEntry,
@@ -119,6 +157,6 @@ def apply_line(
         entry.slots, ranges, resolved, actions, strict=True
     ):
         mask = run_text(runs[run])[start:end]
-        texts.append(slot_text(fields[slot.field], value, mask) if action == "fill" else "")
+        texts.append(_filled(fields[slot.field], value, mask) if action == "fill" else "")
     fill_paragraph(p, entry.slots, texts)
     return True

@@ -5,7 +5,7 @@
       "value": null
     },
     "birth_year": {
-      "end": null,
+      "end": "1984",
       "ongoing": false,
       "start": "1984",
       "status": "found"
@@ -25,8 +25,8 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Logistics company where candidate builds and leads data platforms and tools."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
@@ -79,8 +79,8 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Technology company where candidate maintained billing integrations."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
@@ -105,7 +105,7 @@
     "certifications": [
       {
         "certification_date": {
-          "end": null,
+          "end": "2019",
           "ongoing": false,
           "start": "2019",
           "status": "found"
@@ -118,7 +118,7 @@
     ],
     "current_employer": {
       "status": "found",
-      "value": "Globex Logistics"
+      "value": "Globex Logistics, Springfield"
     },
     "current_role": {
       "status": "found",
@@ -131,7 +131,7 @@
     "education": [
       {
         "education_date": {
-          "end": null,
+          "end": "2008",
           "ongoing": false,
           "start": "2008",
           "status": "found"
@@ -143,7 +143,7 @@
       },
       {
         "education_date": {
-          "end": null,
+          "end": "2006",
           "ongoing": false,
           "start": "2006",
           "status": "found"
@@ -177,10 +177,10 @@
       "value": "Springfield, Northland"
     }
   },
-  "request_id": "resp_09244da4726ef39e016af875a13ad88196a217b4f8306e8b34",
+  "request_id": "mBwba5SFJZvpz7IPktiToQQ",
   "usage": {
-    "input_tokens": 1420,
-    "output_tokens": 633,
-    "total_tokens": 2053
+    "input_tokens": 2993,
+    "output_tokens": 1284,
+    "total_tokens": 4277
   }
 }

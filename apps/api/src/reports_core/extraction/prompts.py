@@ -4,7 +4,7 @@ import re
 
 from reports_core.llm.types import ImagePart, InputPart, TextPart
 
-PROMPT_VERSION = "extract.1"
+PROMPT_VERSION = "extract.2"
 _MAX_ERRORS = 8  # with the line cap, the part stays under about 300 tokens
 _MAX_LINE = 100
 # A closing tag in the CV text could end the <cv> block early, so it is removed.
@@ -35,6 +35,8 @@ Dates are YYYY or YYYY-MM, as precise as the CV, never a month it does not give.
 for a position with no end date, and its end is null.
 Lists have one item per entry of the CV, in its order. Consecutive positions at one company are \
 items of that company; a return to a former employer after another is a new company item.
+A company's dates span its positions; each position has its own, never the company's \
+unless it is the only one.
 Multi-value lines (languages) are comma-separated, with the level in parentheses if stated.
 A company description comes only from the CV, never from general knowledge. Free text \
 (reporting line, achievements) stays close to the CV's wording: condensed, no new facts, at most \

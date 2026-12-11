@@ -5,7 +5,7 @@
       "value": null
     },
     "birth_year": {
-      "end": null,
+      "end": "1984",
       "ongoing": false,
       "start": "1984",
       "status": "found"
@@ -25,12 +25,12 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Logistics company; built reporting and data platforms for warehouse and routing operations."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
-          "value": "Globex Logistics, Springfield"
+          "value": "Globex Logistics"
         },
         "positions": [
           {
@@ -79,12 +79,12 @@
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Maintained billing integrations."
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
-          "value": "Initech Systems, Capital City"
+          "value": "Initech Systems"
         },
         "positions": [
           {
@@ -105,7 +105,7 @@
     "certifications": [
       {
         "certification_date": {
-          "end": null,
+          "end": "2019",
           "ongoing": false,
           "start": "2019",
           "status": "found"
@@ -118,7 +118,7 @@
     ],
     "current_employer": {
       "status": "found",
-      "value": "Globex Logistics, Springfield"
+      "value": "Globex Logistics"
     },
     "current_role": {
       "status": "found",
@@ -131,7 +131,7 @@
     "education": [
       {
         "education_date": {
-          "end": null,
+          "end": "2008",
           "ongoing": false,
           "start": "2008",
           "status": "found"
@@ -143,7 +143,7 @@
       },
       {
         "education_date": {
-          "end": null,
+          "end": "2006",
           "ongoing": false,
           "start": "2006",
           "status": "found"
@@ -177,10 +177,10 @@
       "value": "Springfield, Northland"
     }
   },
-  "request_id": "resp_09c5f46f7bfdef84016af875abb608819793ea42e9e33bf110",
+  "request_id": "jxwba9TXA4WFz7IPoPS30QI",
   "usage": {
-    "input_tokens": 3061,
-    "output_tokens": 634,
-    "total_tokens": 3695
+    "input_tokens": 1047,
+    "output_tokens": 1277,
+    "total_tokens": 2324
   }
 }

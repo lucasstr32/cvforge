@@ -6,20 +6,35 @@ rules are in docs/architecture.md, "Groups".
 """
 
 import copy
+import itertools
+from collections.abc import Iterator
 from typing import Any
 
 from lxml import etree
 
 from reports_core.rendering.errors import RenderError
-from reports_core.rendering.fill import apply_line, remove_paragraph
+from reports_core.rendering.fill import (
+    apply_line,
+    mark_paragraph,
+    mark_slots,
+    remove_paragraph,
+)
 from reports_core.rendering.values import RenderValues, resolve
 from reports_core.template.template_map import BlockEntry, Group, TemplateMap
 
 
 class _Renderer:
     def __init__(
-        self, tmap: TemplateMap, elements: dict[str, etree._Element], values: RenderValues
+        self,
+        tmap: TemplateMap,
+        elements: dict[str, etree._Element],
+        values: RenderValues,
+        first_mark: int | None = None,
     ) -> None:
+        # Ids for the element bookmarks, or None when the output is not marked.
+        self.marks: Iterator[int] | None = (
+            None if first_mark is None else itertools.count(first_mark)
+        )
         self.elements = elements
         self.values = values
         self.order = list(elements)  # document order
@@ -59,6 +74,8 @@ class _Renderer:
                 raise RenderError(exc.code, f"{block_id}: {exc.detail}") from None
             if not kept:
                 self.dropped.append(clone)
+            elif self.marks is not None:
+                mark_slots(clone, entry, self.marks)
         return [clone]
 
     def _fill(
@@ -89,18 +106,34 @@ class _Renderer:
         prelude = self.order[lo:first] if lo < first else []
         if g.heading is not None and lo == first:
             prelude = [g.heading]
-        out = [e for block_id in prelude for e in self.block(block_id, item, False)]
+        emitted = {block_id: self.block(block_id, item, False) for block_id in prelude}
+        out = [e for copies in emitted.values() for e in copies]
         items = self._items(g, item)
         default = next(v for v in g.variants if v.rule == "default")
         if not items:
             if g.when_empty == "remove_section":
                 return []
-            return out + self._rows(g, default.first, default.last, {}, blank=True)
-        # Every item uses the default layout, the company line with its children below it.
-        # The single_child variant stays in the map but is not used.
-        for entry in items:
-            out += self._rows(g, default.first, default.last, {**item, **entry})
+            out += self._rows(g, default.first, default.last, {}, blank=True)
+        else:
+            # Every item uses the default layout, the company line with its children below it.
+            # The single_child variant stays in the map but is not used.
+            for entry in items:
+                out += self._rows(g, default.first, default.last, {**item, **entry})
+        self._mark_group(g, out, emitted.get(g.heading or ""))
         return out
+
+    def _mark_group(
+        self, g: Group, out: list[etree._Element], heading: list[etree._Element] | None
+    ) -> None:
+        """Bookmarks the heading, or the first paragraph that stays when there is no heading."""
+        if self.marks is None:
+            return
+        if heading:
+            target: etree._Element | None = heading[0]
+        else:
+            target = next((p for p in out if p not in self.dropped), None)
+        if target is not None:
+            mark_paragraph(target, g.key, self.marks)
 
     def _rows(
         self, g: Group, first: str, last: str, item: dict[str, Any], blank: bool = False
@@ -167,11 +200,15 @@ def _place(units: list[tuple[list[etree._Element], list[etree._Element]]]) -> No
 
 
 def render_blocks(
-    tmap: TemplateMap, elements: dict[str, etree._Element], values: RenderValues
+    tmap: TemplateMap,
+    elements: dict[str, etree._Element],
+    values: RenderValues,
+    first_mark: int | None = None,
 ) -> None:
     """Fills the whole template in place. `elements` maps block id to paragraph, in document
-    order, as `Outline.elements` does."""
-    r = _Renderer(tmap, elements, values)
+    order, as `Outline.elements` does. With `first_mark`, element bookmarks are added, numbered
+    from that id (see `fill.mark_slots`)."""
+    r = _Renderer(tmap, elements, values, first_mark)
     top = {r._range(g)[0]: g for g in r.groups if g.parent is None}
     units: list[tuple[list[etree._Element], list[etree._Element]]] = []
     i = 0
