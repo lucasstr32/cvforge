@@ -29,6 +29,12 @@ class PolicyChanges(BaseModel):
     sections: dict[str, str] = {}  # section key -> remove_section | keep_heading_blank_row
 
 
+class PreviewRequest(PolicyChanges):
+    """The unsaved choices, and optionally one element (field or section key) with no value."""
+
+    missing: str | None = None
+
+
 class TemplateStatusOut(BaseModel):
     id: UUID
     status: str
@@ -40,7 +46,7 @@ class TemplateVersionOut(BaseModel):
     number: int | None
     status: str
     note: str | None
-    uploaded_by: str  # the user id: no names are stored
+    uploaded_by: str | None  # an email, or null when the account no longer exists
     uploaded_at: datetime | None
     confirmed_by: str | None
     confirmed_at: datetime | None
@@ -69,19 +75,20 @@ def templates_router(service: TemplateService) -> APIRouter:
     def list_templates(
         user: Annotated[CurrentUser, Depends(manager_only)],
     ) -> list[TemplateVersionOut]:
+        versions, emails = service.list_versions(user)
         return [
             TemplateVersionOut(
                 id=version.id,
                 number=version.number,
                 status=version.status,
                 note=version.note,
-                uploaded_by=version.uploaded_by,
+                uploaded_by=emails.get(version.uploaded_by),
                 uploaded_at=version.created_at,
-                confirmed_by=version.confirmed_by,
+                confirmed_by=emails.get(version.confirmed_by or ""),
                 confirmed_at=version.confirmed_at,
                 in_use=version.is_active,
             )
-            for version in service.list_versions()
+            for version in versions
         ]
 
     @router.get("/templates/{template_id}/review")
@@ -102,6 +109,23 @@ def templates_router(service: TemplateService) -> APIRouter:
             media_type=DOCX,
             headers={
                 "Content-Disposition": 'attachment; filename="sample-report.docx"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @router.post("/templates/{template_id}/preview.docx")
+    def template_preview(
+        template_id: UUID,
+        user: Annotated[CurrentUser, Depends(manager_only)],
+        request: PreviewRequest | None = None,
+    ) -> Response:
+        request = request or PreviewRequest()
+        return Response(
+            service.preview(template_id, request.fields, request.sections, request.missing),
+            media_type=DOCX,
+            headers={
+                "Content-Disposition": 'inline; filename="preview-report.docx"',
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "no-store",
             },
@@ -140,12 +164,12 @@ def templates_router(service: TemplateService) -> APIRouter:
             },
         )
 
-    @router.post("/templates/{template_id}/cancel")
-    def cancel_template(
+    @router.delete("/templates/{template_id}", status_code=204)
+    def delete_template(
         template_id: UUID, user: Annotated[CurrentUser, Depends(manager_only)]
-    ) -> TemplateStatusOut:
-        version = service.cancel(template_id, user)
-        return TemplateStatusOut(id=version.id, status=version.status)
+    ) -> Response:
+        service.delete(template_id, user)
+        return Response(status_code=204)
 
     @router.post("/templates/{template_id}/retry")
     def retry_template(

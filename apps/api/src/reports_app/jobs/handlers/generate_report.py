@@ -116,6 +116,9 @@ class GenerateReportHandler:
             return _Work(position, template, cv.blob_key, cv.id)
 
     def _run(self, report_id: UUID, work: _Work) -> None:
+        template = work.template
+        # Read now: if another version is put in use, this one may be deleted while the model works.
+        template_docx = self._read(template.blob_key)
         pdf = read_pdf(self._read(work.cv_blob_key))
         with self._new_uow() as uow:
             cv = uow.cv_documents.get(work.cv_id)
@@ -126,7 +129,6 @@ class GenerateReportHandler:
             move_report(uow.reports, report_id, "extracting")
             uow.commit()
 
-        template = work.template
         assert template.extraction_schema is not None and template.template_map is not None
         extraction = extract(pdf, template.extraction_schema, self._gateway, self._limits).data
         with self._new_uow() as uow:
@@ -143,9 +145,7 @@ class GenerateReportHandler:
             uow.commit()
 
         values = build_render_values(extraction, work.position, self._today())
-        docx = render(
-            self._read(template.blob_key), TemplateMap.model_validate(template.template_map), values
-        )
+        docx = render(template_docx, TemplateMap.model_validate(template.template_map), values)
         key = f"reports/{report_id}.docx"
         self._store.put(key, io.BytesIO(docx), DOCX)
         with self._new_uow() as uow:

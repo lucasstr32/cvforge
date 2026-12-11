@@ -31,7 +31,7 @@ The per-minute 429 stays `AI_BUSY` and waits for the delay the server gives. The
 - On start, the worker fails any report or template version left in progress with no live job, for example after a crash.
 - A database error outside a job (the claim itself) does not stop the worker: it waits, with a growing delay, and tries again.
 - The report file has a deterministic path, so writing it twice is harmless.
-- Status changes of reports and template versions are compare-and-set. A late duplicate cannot move a finished report back, and a template the Manager cancelled while the model was working stays cancelled.
+- Status changes of reports and template versions are compare-and-set. A late duplicate cannot move a finished report back, and a template the Manager deleted while the model was working stays deleted.
 - A partial unique index allows one report in progress per candidate.
 - On shutdown the worker has 10 minutes to finish the job it is running.
 
@@ -72,7 +72,7 @@ The catalog is in `reports_app/errors.py`. Messages never contain document conte
 | `TEMPLATE_NOT_UNDERSTOOD` | "We couldn't identify where the data goes in this template. Check it and upload again."                                                |
 | `TEMPLATE_TOO_LARGE`      | "This template is too long for us to read in one go. Try a shorter version."                                                           |
 | `NO_TEMPLATE`             | "No template in use — ask a Manager."                                                                                                  |
-| `INVALID_STATE`           | "This template was already confirmed or cancelled. Reload the page."                                                                   |
+| `INVALID_STATE`           | "This template is in use or has changed. Reload the page."                                                                             |
 | `RATE_LIMITED`            | "You're doing that too often. Please wait a few minutes and try again."                                                                |
 | `UNAUTHENTICATED`         | "Your session has expired. Please sign in again."                                                                                      |
 | `FORBIDDEN`               | "Your role doesn't allow this action."                                                                                                 |

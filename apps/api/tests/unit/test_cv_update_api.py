@@ -1,4 +1,5 @@
-"""POST /candidates/{id}/cv and /regenerate, with in-memory rows and blobs."""
+"""POST /candidates/{id}/cv and /regenerate, and POST /positions/{id}/regenerate-outdated, with
+in-memory rows and blobs."""
 
 from uuid import UUID, uuid4
 
@@ -7,7 +8,7 @@ from fakes import FakeStore, InMemoryBlobStore, make_app
 from fastapi.testclient import TestClient
 
 from reports_app.auth.models import CurrentUser, Role
-from reports_app.domain.entities import Candidate, CvDocument, Report
+from reports_app.domain.entities import Candidate, CvDocument, Position, Report
 from reports_app.errors import unauthenticated
 
 CONSULTANT = CurrentUser("oid-c", "c@example.test", "Consultant One", frozenset({Role.CONSULTANT}))
@@ -146,3 +147,30 @@ def test_regenerate_needs_a_token(db: FakeStore, candidate: Candidate) -> None:
     anonymous = TestClient(make_app(FakeValidator(), db))
 
     assert anonymous.post(f"/candidates/{candidate.id}/regenerate").status_code == 401
+
+
+@pytest.mark.parametrize("token", ["consultant", "manager"])
+def test_regenerate_outdated_gives_202_and_how_many_were_queued(
+    client: TestClient, db: FakeStore, candidate: Candidate, token: str
+) -> None:
+    position = Position("Engineer", "A", "x@example.test", id=candidate.position_id)
+    db.positions[position.id] = position
+    next(iter(db.reports.values())).is_outdated = True
+
+    response = client.post(
+        f"/positions/{position.id}/regenerate-outdated",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert (response.status_code, response.json()) == (202, {"queued": 1})
+    assert [r.status for r in db.reports.values()] == ["ready", "queued"]
+
+
+def test_regenerate_outdated_refuses_an_unknown_position_and_a_missing_token(
+    client: TestClient, db: FakeStore
+) -> None:
+    url = f"/positions/{uuid4()}/regenerate-outdated"
+    unknown = client.post(url)
+
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "NOT_FOUND")
+    assert TestClient(make_app(FakeValidator(), db)).post(url).status_code == 401

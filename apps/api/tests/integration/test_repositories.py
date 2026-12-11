@@ -524,16 +524,11 @@ def test_a_template_status_change_applies_only_from_the_expected_status(new_uow:
     assert (saved.status, saved.template_map) == ("pending_review", {"fields": []})
 
 
-def test_a_stale_analyzer_save_after_a_committed_cancel_changes_nothing(new_uow: NewUow) -> None:
+def test_a_stale_analyzer_save_after_a_committed_delete_changes_nothing(new_uow: NewUow) -> None:
     version_id = _add_version(new_uow, "analyzing")
     with new_uow() as analyzer:  # the analyzer's unit of work is open while the model works
         with new_uow() as manager:
-            assert (
-                manager.template_versions.transition(
-                    version_id, ["analyzing", "pending_review", "failed"], "cancelled"
-                )
-                is True
-            )
+            assert manager.template_versions.discard(version_id) is True
             manager.commit()
 
         saved = analyzer.template_versions.transition(
@@ -546,3 +541,68 @@ def test_a_stale_analyzer_save_after_a_committed_cancel_changes_nothing(new_uow:
         version = uow.template_versions.get(version_id)
     assert version is not None
     assert (version.status, version.template_map) == ("cancelled", None)
+
+
+def test_the_version_in_use_is_not_discarded(new_uow: NewUow) -> None:
+    version = make_version(active=True)
+    with new_uow() as uow:
+        uow.template_versions.add(version)
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.template_versions.discard(version.id) is False
+        assert uow.template_versions.discard(uuid4()) is False
+        uow.commit()
+
+    with new_uow() as uow:
+        active = uow.template_versions.get_active()
+    assert active is not None and active.id == version.id
+
+
+def test_a_discarded_version_loses_its_content_and_keeps_its_reports(
+    new_uow: NewUow, app_engine: Engine
+) -> None:
+    _, _, _, report = seed_position_tree(new_uow)
+    version = make_version()
+    version.template_map, version.extraction_schema = {"fields": []}, {"properties": {}}
+    with new_uow() as uow:
+        uow.template_versions.add(version)
+        report.template_version_id = version.id
+        uow.reports.update(report)
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.template_versions.discard(version.id) is True
+        assert uow.template_versions.discard(version.id) is False  # only once
+        uow.commit()
+
+    with new_uow() as uow:
+        kept = uow.reports.get(report.id)
+        assert kept is not None and kept.template_version_id == version.id
+        assert version.id not in [v.id for v in uow.template_versions.list_existing()]
+    with app_engine.connect() as connection:  # SQL NULL, not a JSON null
+        empty = connection.execute(
+            text(
+                "SELECT template_map IS NULL AND extraction_schema IS NULL "
+                "FROM template_versions WHERE id = :id"
+            ),
+            {"id": version.id},
+        ).scalar_one()
+    assert empty is True
+
+
+def test_unfinished_versions_are_listed_before_the_confirmed_ones(new_uow: NewUow) -> None:
+    first, second = make_version(), make_version()
+    first.number, second.number = 1, 2
+    with new_uow() as uow:
+        uow.template_versions.add(first)
+        uow.template_versions.add(second)
+        uow.commit()
+    failed = _add_version(new_uow, "failed")
+    analyzing = _add_version(new_uow, "analyzing")
+    _add_version(new_uow, "cancelled")
+
+    with new_uow() as uow:
+        listed = [v.id for v in uow.template_versions.list_existing()]
+
+    assert listed == [analyzing, failed, second.id, first.id]

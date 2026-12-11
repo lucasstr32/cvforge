@@ -95,7 +95,7 @@ MESSAGES: dict[ErrorCode, str] = {
         "This template is too long for us to read in one go. Try a shorter version."
     ),
     ErrorCode.NO_TEMPLATE: "No template in use — ask a Manager.",
-    ErrorCode.INVALID_STATE: "This template was already confirmed or cancelled. Reload the page.",
+    ErrorCode.INVALID_STATE: "This template is in use or has changed. Reload the page.",
     ErrorCode.RATE_LIMITED: "You're doing that too often. Please wait a few minutes and try again.",
     ErrorCode.UNAUTHENTICATED: "Your session has expired. Please sign in again.",
     ErrorCode.FORBIDDEN: "Your role doesn't allow this action.",

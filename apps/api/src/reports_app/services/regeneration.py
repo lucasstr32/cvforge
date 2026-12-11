@@ -14,7 +14,11 @@ from reports_app.domain.entities import REPORT_IN_PROGRESS, Candidate, Job, Repo
 from reports_app.domain.ports import UnitOfWork
 from reports_app.errors import invalid_state, not_found
 from reports_app.observability.logging import current_correlation_id
-from reports_app.services.positions import NewUnitOfWork
+from reports_app.services.positions import (
+    NewUnitOfWork,
+    is_outdated_report,
+    latest_by_candidate,
+)
 
 GENERATE_REPORT = "generate_report"
 
@@ -75,3 +79,25 @@ class RegenerationService:
             report = queue_report(uow, candidate, actor)
             uow.commit()
         return Regenerated(candidate_id, report.id)
+
+    def regenerate_outdated(self, position_id: UUID, actor: CurrentUser) -> int:
+        """Queues a new report for every candidate of the position whose latest report is ready
+        but outdated: the ones the page shows as Outdated. Returns how many, which is 0 when a
+        second click finds them already queued. One transaction: all are queued or none."""
+        with self._new_uow() as uow:
+            if uow.positions.get(position_id) is None:
+                raise not_found()
+            active = uow.template_versions.get_active()
+            in_use = active.id if active else None
+            latest = latest_by_candidate(uow.reports.list_for_position(position_id))
+            outdated = [
+                candidate
+                for candidate in uow.candidates.list_for_position(position_id)
+                if (report := latest.get(candidate.id)) is not None
+                and report.status == "ready"
+                and is_outdated_report(report, in_use)
+            ]
+            for candidate in outdated:
+                queue_report(uow, candidate, actor)
+            uow.commit()
+        return len(outdated)

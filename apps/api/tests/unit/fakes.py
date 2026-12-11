@@ -85,9 +85,21 @@ class FakeTemplateVersions(FakeRepository):
     def max_number(self) -> int:
         return max((v.number for v in self._saved.values() if v.number is not None), default=0)
 
-    def list_confirmed(self) -> list[TemplateVersion]:
-        confirmed = [v for v in self._saved.values() if v.status == "confirmed"]
-        return sorted(confirmed, key=lambda v: v.number or 0, reverse=True)
+    def list_existing(self) -> list[TemplateVersion]:
+        existing = [v for v in self._saved.values() if v.status != "cancelled"]
+        oldest = datetime.min.replace(tzinfo=UTC)
+        existing.sort(key=lambda v: v.created_at or oldest, reverse=True)
+        return sorted(
+            existing, key=lambda v: float("inf") if v.number is None else v.number, reverse=True
+        )
+
+    def discard(self, id: UUID) -> bool:
+        version = self._saved.get(id)
+        if version is None or version.status == "cancelled" or version.is_active:
+            return False
+        version.status = "cancelled"
+        version.template_map = version.extraction_schema = version.analysis_warnings = None
+        return True
 
     def transition(self, id: UUID, from_statuses: Any, to: str, **values: Any) -> bool:
         version = self._saved.get(id)

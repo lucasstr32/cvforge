@@ -272,6 +272,22 @@ def test_a_report_deleted_while_rendering_leaves_no_file_behind() -> None:
     assert not [k for k in blobs.blobs if k.startswith("reports/")]
 
 
+def test_a_report_is_finished_even_if_its_template_is_deleted_during_extraction() -> None:
+    """Another version was put in use meanwhile, so a Manager could delete this one."""
+    case = Case("multi-position")
+    replay = ReplayLlmClient(FIXTURES / "cassettes")
+
+    class DeletingGateway:
+        def structured(self, **kwargs: Any) -> LlmResult:
+            result = replay.structured(**kwargs)
+            case.blobs.blobs.pop(case.version.blob_key, None)
+            return result
+
+    case.handler(DeletingGateway()).handle(case.job, CTX)
+
+    assert case.report.status == "ready"
+
+
 def test_a_candidate_deleted_before_the_start_ends_quietly() -> None:
     """The report row is still visible, but the candidate under it is already gone."""
     case = Case("multi-position")

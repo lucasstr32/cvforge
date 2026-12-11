@@ -19,7 +19,7 @@ from reports_app.domain.ports import AuditRepository
 class AuditAction(StrEnum):
     TEMPLATE_UPLOAD = "template.upload"
     TEMPLATE_CONFIRM = "template.confirm"
-    TEMPLATE_CANCEL = "template.cancel"
+    TEMPLATE_DELETE = "template.delete"
     TEMPLATE_ACTIVATE = "template.activate"
     TEMPLATE_RETRY = "template.retry"
     REPORT_DOWNLOAD = "report.download"

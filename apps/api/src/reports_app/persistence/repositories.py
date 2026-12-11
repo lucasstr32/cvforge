@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, null, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -93,11 +93,12 @@ class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
         highest = self._session.scalar(select(func.max(models.TemplateVersion.number)))
         return highest or 0
 
-    def list_confirmed(self) -> list[entities.TemplateVersion]:
+    def list_existing(self) -> list[entities.TemplateVersion]:
+        version = models.TemplateVersion
         rows = self._session.scalars(
-            select(models.TemplateVersion)
-            .filter_by(status="confirmed")
-            .order_by(models.TemplateVersion.number.desc())
+            select(version)
+            .where(version.status != "cancelled")
+            .order_by(version.number.desc().nulls_first(), version.created_at.desc())
         )
         return [_to_entity(self.entity_cls, row) for row in rows]
 
@@ -111,6 +112,21 @@ class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
                 models.TemplateVersion.status.in_(from_statuses),
             )
             .values(status=to, **values)
+        )
+        return bool(result.rowcount == 1)  # type: ignore[attr-defined]
+
+    def discard(self, id: UUID) -> bool:
+        version = models.TemplateVersion
+        result = self._session.execute(
+            update(version)
+            .where(version.id == id, version.status != "cancelled", ~version.is_active)
+            # null() is SQL NULL: None would be saved as a JSON null.
+            .values(
+                status="cancelled",
+                template_map=null(),
+                extraction_schema=null(),
+                analysis_warnings=null(),
+            )
         )
         return bool(result.rowcount == 1)  # type: ignore[attr-defined]
 

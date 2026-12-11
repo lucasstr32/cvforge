@@ -83,7 +83,7 @@ class PositionService:
             # Oldest first, so the last report seen for a candidate is its latest.
             reports = uow.reports.list_for_position(id)
             active = uow.template_versions.get_active()
-        latest = _latest_by_candidate(reports)
+        latest = latest_by_candidate(reports)
         downloads = _download_by_candidate(reports)
         in_use = active.id if active else None
         rows = [
@@ -94,7 +94,7 @@ class PositionService:
                 report_id=report.id if (report := latest.get(c.id)) else None,
                 report_status=report.status if report else None,
                 error_code=report.error_code if report else None,
-                is_outdated=_is_outdated(report, in_use) if report else False,
+                is_outdated=is_outdated_report(report, in_use) if report else False,
                 download_report_id=downloads.get(c.id),
             )
             for c in candidates
@@ -116,21 +116,21 @@ class PositionService:
                 r.candidate_id,
                 r.status,
                 r.error_code,
-                _is_outdated(r, in_use),
+                is_outdated_report(r, in_use),
                 downloads.get(r.candidate_id),
             )
-            for r in _latest_by_candidate(reports).values()
+            for r in latest_by_candidate(reports).values()
         ]
 
 
-def _is_outdated(report: Report, in_use: UUID | None) -> bool:
+def is_outdated_report(report: Report, in_use: UUID | None) -> bool:
     """A report is outdated when its CV was replaced, or when it was made with a template
     version other than the one in use. A report that has not run yet has no version."""
     other_version = report.template_version_id is not None and report.template_version_id != in_use
     return report.is_outdated or other_version
 
 
-def _latest_by_candidate(reports: list[Report]) -> dict[UUID, Report]:
+def latest_by_candidate(reports: list[Report]) -> dict[UUID, Report]:
     # Oldest first, so the last report seen for a candidate is its latest.
     return {report.candidate_id: report for report in reports}
 

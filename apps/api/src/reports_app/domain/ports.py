@@ -26,12 +26,22 @@ class TemplateVersionRepository(Protocol):
     def get(self, id: UUID) -> TemplateVersion | None: ...
     def get_active(self) -> TemplateVersion | None: ...
     def max_number(self) -> int: ...  # 0 when no version has a number yet
-    def list_confirmed(self) -> list[TemplateVersion]: ...  # newest number first
+    def list_existing(self) -> list[TemplateVersion]:
+        """Every version not deleted: the unfinished ones, newest first, then the confirmed ones
+        by number, highest first."""
+        ...
+
     def update(self, version: TemplateVersion) -> None: ...
     def transition(self, id: UUID, from_statuses: Sequence[str], to: str, **values: Any) -> bool:
         """Compare-and-set: sets `to` and `values` (columns of the version) only while the
         status is one of `from_statuses`. False if it was not, or the version is missing. A
         later writer waits for the row lock and then misses, so the first change wins."""
+        ...
+
+    def discard(self, id: UUID) -> bool:
+        """Marks the version `cancelled` and empties what was read from its file, unless it is in
+        use. One write, so it can never remove a version that is put in use at the same time.
+        False if it is in use, already cancelled or missing."""
         ...
 
     def fail_without_live_job(self) -> int:
