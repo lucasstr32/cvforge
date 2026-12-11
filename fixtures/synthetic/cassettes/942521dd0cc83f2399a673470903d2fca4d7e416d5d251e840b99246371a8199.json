@@ -19,44 +19,14 @@
     "career": [
       {
         "career_company_date_range": {
-          "end": "2023",
-          "ongoing": false,
-          "start": "2021",
-          "status": "found"
-        },
-        "career_company_description": {
-          "status": "found",
-          "value": "Rivertown"
-        },
-        "career_company_name": {
-          "status": "found",
-          "value": "Hooli Services"
-        },
-        "positions": [
-          {
-            "career_position_date_range": {
-              "end": "2023",
-              "ongoing": false,
-              "start": "2021",
-              "status": "found"
-            },
-            "career_position_title": {
-              "status": "found",
-              "value": "Analytics Lead"
-            }
-          }
-        ]
-      },
-      {
-        "career_company_date_range": {
           "end": "2021",
           "ongoing": false,
           "start": "2016",
           "status": "found"
         },
         "career_company_description": {
-          "status": "found",
-          "value": "Rivertown"
+          "status": "not_in_cv",
+          "value": null
         },
         "career_company_name": {
           "status": "found",
@@ -76,16 +46,46 @@
             }
           }
         ]
+      },
+      {
+        "career_company_date_range": {
+          "end": "2023",
+          "ongoing": false,
+          "start": "2021",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "not_in_cv",
+          "value": null
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Hooli Services"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2023",
+              "ongoing": false,
+              "start": "2021",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Analytics Lead"
+            }
+          }
+        ]
       }
     ],
     "certifications": [],
     "current_employer": {
-      "status": "found",
-      "value": "Hooli Services"
+      "status": "not_in_cv",
+      "value": null
     },
     "current_role": {
-      "status": "found",
-      "value": "Analytics Lead"
+      "status": "not_in_cv",
+      "value": null
     },
     "driving_licence": {
       "status": "not_in_cv",
@@ -107,7 +107,7 @@
     ],
     "education_level": {
       "status": "found",
-      "value": "BSc Information Systems"
+      "value": "Bachelor of Science"
     },
     "family_status": {
       "status": "not_in_cv",
@@ -128,10 +128,10 @@
       "value": "Rivertown, Northland"
     }
   },
-  "request_id": "4UEca5HlGJLpqtsP3KKRyA8",
+  "request_id": "B2gca6euDaT-qtsPzO2gsAk",
   "usage": {
-    "input_tokens": 912,
-    "output_tokens": 916,
-    "total_tokens": 1828
+    "input_tokens": 915,
+    "output_tokens": 922,
+    "total_tokens": 1837
   }
 }

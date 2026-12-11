@@ -7,7 +7,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-A full-stack AI document automation platform for recruitment teams. A Manager uploads any `.docx` report template; the system works out where the data goes. Consultants upload PDF CVs and download finished reports that look exactly like the template.
+A full-stack AI document automation platform for recruitment teams. A Manager uploads any `.docx` report template; the system works out where the data goes. Consultants upload PDF CVs and download finished reports that look exactly like the template. A CV in another language comes out in English, with names kept as written.
 
 ## What makes it interesting
 

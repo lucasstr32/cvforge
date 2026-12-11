@@ -51,6 +51,8 @@ graph TB
 
 The extraction schema is then derived from the map, so **a new label in a template becomes a new extracted field with no code change**.
 
+Extraction writes every value in English: a CV in another language is translated in the same call, while the names of people, companies, institutions and places stay as written.
+
 ## Report rendering
 
 Clone-and-fill on the XML was chosen over a tag-based templating library: untouched elements stay byte-identical, which is easy to prove, and the template needs no special markup.
@@ -79,7 +81,7 @@ A line with several slots is removed only when none is filled and at least one s
 
 ### Filling one paragraph
 
-Each slot is a range inside one run. Ranges are replaced right to left and the run keeps its formatting. Spaces or a tab at the edges of the replaced text stay, so a value is never glued to the one next to it. Text is set through lxml, so CV content can never become markup. A removed line drops its paragraph, except where Word needs it (a section break or a table cell's last paragraph).
+Each slot is a range inside one run. Ranges are replaced right to left and the run keeps its formatting. Spaces or a tab at the edges of the replaced text stay, so a value is never glued to the one next to it. Two values whose replaced texts touch, with nothing between them, get one space between them (a language and its level read "Tamil Native", not "TamilNative"). Text is set through lxml, so CV content can never become markup. A removed line drops its paragraph, except where Word needs it (a section break or a table cell's last paragraph).
 
 A text with several lines becomes one paragraph per line, when it is the last slot of the paragraph, nothing but spaces follows it (any later run counts, also a field), and the paragraph has no section break. The first line goes in the template's paragraph. Each extra paragraph is new: a copy of the paragraph's properties (style, bullet or number, indent, spacing) and one run with the formatting of the slot's run. The run starts with the tabs that stand before the slot, so a label is not repeated and the points line up. Bookmarks, drawings and section breaks are never copied, and an element bookmark goes only on the first paragraph. In any other case the lines are joined into one.
 

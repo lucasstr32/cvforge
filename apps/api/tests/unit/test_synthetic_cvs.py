@@ -13,6 +13,7 @@ READABLE = {
     "multi-position": (2, True),
     "missing-optional": (1, True),
     "scanned": (2, False),
+    "spanish": (1, True),
     "not-a-cv": (1, True),
     "injection": (1, True),
 }
@@ -42,6 +43,13 @@ def test_missing_optional_lacks_the_optional_fields() -> None:
     text = PdfReader(_pdf("missing-optional")).pages[0].extract_text().lower()
     for label in ("birth year", "family status", "board roles"):
         assert label not in text
+
+
+def test_spanish_is_written_in_spanish_with_an_ongoing_role() -> None:
+    text = PdfReader(_pdf("spanish")).pages[0].extract_text()
+    assert "Gerente de Operaciones" in text
+    assert "actualidad" in text
+    assert "Present" not in text
 
 
 def test_scanned_pages_carry_images() -> None:

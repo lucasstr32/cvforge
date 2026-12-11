@@ -85,10 +85,10 @@
       "value": "Lakeside, Northland"
     }
   },
-  "request_id": "8UEca6y4HNfFqtsPysXO6Qw",
+  "request_id": "Imgca_PtNon8qtsPhc2C-A0",
   "usage": {
-    "input_tokens": 885,
+    "input_tokens": 888,
     "output_tokens": 612,
-    "total_tokens": 1497
+    "total_tokens": 1500
   }
 }

@@ -4,14 +4,14 @@ import re
 
 from reports_core.llm.types import ImagePart, InputPart, TextPart
 
-PROMPT_VERSION = "extract.3"
+PROMPT_VERSION = "extract.4"
 _MAX_ERRORS = 8  # with the line cap, the part stays under about 300 tokens
 _MAX_LINE = 100
 # A closing tag in the CV text could end the <cv> block early, so it is removed.
 _CLOSING_TAG = re.compile(r"</\s*(cv|page)\s*>", re.IGNORECASE)
 
 INSTRUCTIONS = """\
-You extract data from one candidate's CV and return JSON for the given schema.
+You extract data from one candidate's CV into JSON for the given schema, in English.
 
 INPUT
 <field_guide> lists each field by path with its meaning; a line "All fields: ..." applies to \
@@ -28,8 +28,8 @@ Every field has a status. found: the CV states it; write the value. not_in_cv: t
 state it; value null. not_applicable: cannot apply to this candidate; value null.
 Never infer; use only what the CV states. Year of birth and family status only when the CV \
 states them, never worked out from a graduation year or age.
-Keep company names, job titles and degrees as written, untranslated. A CV in another language \
-keeps its values as written.
+Translate every value into English, including titles, degrees and languages; names (people, \
+companies, institutions, places) stay as written.
 Dates are YYYY or YYYY-MM, as precise as the CV, never a month it does not give. ongoing is true \
 for a position with no end date, and its end is null.
 Lists have one item per CV entry, in its order. Consecutive positions at one company are \

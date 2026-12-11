@@ -137,3 +137,30 @@ def test_a_document_that_is_not_a_cv_is_rejected() -> None:
     with pytest.raises(ExtractionError) as info:
         _extract("not-a-cv")
     assert info.value.code == "NOT_A_CV"
+
+
+SPANISH_COMPANIES = ["Distribuidora Ficticia", "Comercial Imaginaria"]
+SPANISH_MARKERS = ["gerente", "coordinadora", "actualidad", "equipo", "empresas", "licenciatura"]
+
+
+def test_a_cv_in_another_language_is_extracted_in_english() -> None:
+    data = _extract("spanish").data
+    career = data["career"]
+    assert [c["career_company_name"]["value"] for c in career] == SPANISH_COMPANIES
+
+    translated = [p["career_position_title"]["value"] for c in career for p in _positions(c)]
+    translated += [
+        c["career_company_description"]["value"]
+        for c in career
+        if c["career_company_description"].get("value")
+    ]
+    translated += [e["education_item"]["value"] for e in data["education"]]
+    assert translated
+    text = " ".join(translated).lower()
+    assert [word for word in SPANISH_MARKERS if word in text] == []
+
+    languages = data["languages"]["value"].lower()
+    assert "spanish" in languages and "english" in languages
+
+    current = _positions(career[0])[-1]["career_position_date_range"]
+    assert (current["end"], current["ongoing"]) == (None, True)

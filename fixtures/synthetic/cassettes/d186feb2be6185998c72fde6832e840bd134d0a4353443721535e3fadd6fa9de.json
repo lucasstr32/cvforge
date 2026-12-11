@@ -30,7 +30,7 @@
         },
         "career_company_name": {
           "status": "found",
-          "value": "Globex Logistics"
+          "value": "Globex Logistics, Springfield"
         },
         "positions": [
           {
@@ -84,7 +84,7 @@
         },
         "career_company_name": {
           "status": "found",
-          "value": "Initech Systems"
+          "value": "Initech Systems, Capital City"
         },
         "positions": [
           {
@@ -118,7 +118,7 @@
     ],
     "current_employer": {
       "status": "found",
-      "value": "Globex Logistics"
+      "value": "Globex Logistics, Springfield"
     },
     "current_role": {
       "status": "found",
@@ -177,10 +177,10 @@
       "value": "Springfield, Northland"
     }
   },
-  "request_id": "3UEca-zyF4Ggz7IPnLWgkQo",
+  "request_id": "DGgca-TQN-Ow6dkP2OyE-A4",
   "usage": {
-    "input_tokens": 1047,
-    "output_tokens": 1273,
-    "total_tokens": 2320
+    "input_tokens": 2996,
+    "output_tokens": 1280,
+    "total_tokens": 4276
   }
 }

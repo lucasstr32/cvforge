@@ -28,7 +28,7 @@ from reports_core.template.analyzer import analyze_template
 pytestmark = pytest.mark.live
 
 FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "synthetic"
-CVS = ["multi-position", "missing-optional", "scanned", "not-a-cv", "injection"]
+CVS = ["multi-position", "missing-optional", "scanned", "spanish", "not-a-cv", "injection"]
 
 
 @pytest.mark.parametrize("name", CVS)
