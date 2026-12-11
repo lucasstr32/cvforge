@@ -5,13 +5,7 @@ import { UploadView } from "./UploadView";
 
 function render(items: UploadItem[], busy = false) {
   return renderToStaticMarkup(
-    <UploadView
-      items={items}
-      busy={busy}
-      dragging={false}
-      onFiles={() => {}}
-      onDraggingChange={() => {}}
-    />,
+    <UploadView items={items} busy={busy} onFiles={() => {}} />,
   );
 }
 
@@ -25,8 +19,20 @@ describe("UploadView", () => {
     expect(html).toContain("2 MB");
   });
 
-  it("shows no result list before any file is chosen", () => {
-    expect(render([])).not.toContain("<ul");
+  it("shows no result list before any file is chosen, only a hint", () => {
+    const html = render([]);
+    expect(html).not.toContain("<ul");
+    expect(html).toContain("listed here");
+  });
+
+  it("has the results area, of the same class, with or without files", () => {
+    // The area is always there, so the table below it never moves.
+    const area = (html: string) =>
+      /<div class="([^"]*)"[^>]*aria-live/.exec(html)?.[1];
+    expect(area(render([]))).toBeDefined();
+    expect(area(render([{ name: "a.pdf", state: "accepted" }]))).toBe(
+      area(render([])),
+    );
   });
 
   it("shows each file with its state and the reason for a rejection", () => {

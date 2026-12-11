@@ -44,6 +44,15 @@ CVs are personal data and uploaded files are hostile until proven otherwise.
 | XML            | -                                   | no entities, DTDs or network; any `DOCTYPE` rejected |
 | Pages          | at most 7, encrypted files rejected | -                                                    |
 
+## Templates drawn in the browser
+
+The review page draws Word files with a JavaScript library, so a hostile template could try to reach the browser.
+
+- Only files that passed the upload checks above are drawn, always as served by the API. A file is never drawn before it is uploaded.
+- Those checks allow external hyperlinks, so before the drawing is put on the page every link loses its target, and scripts, frames, forms and embedded objects are removed. Embedded HTML parts are turned off in the library.
+- The drawing sits in a shadow root, so its styles cannot restyle the app. The Content Security Policy is unchanged: it blocks requests to other sites.
+- Previews hold invented sample values only, never CV data.
+
 ## PDF parsing in isolation
 
 PDFs are read by pypdfium2 in a separate process with an empty environment, time, memory and CPU limits, no file writes, and an audit hook that blocks sockets and new processes. Only text and page images come back. A crash becomes a normal error and leaves the worker running. Container-level network isolation is a possible next step.

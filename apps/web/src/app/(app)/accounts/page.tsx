@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AccountsPanel } from "@/components/AccountsPanel";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { managerSession } from "@/lib/live-session";
 
 export default function AccountsPage() {
@@ -16,8 +17,10 @@ async function AccountsForManagers() {
   const user = await managerSession();
   return (
     <main>
-      <h1>Accounts</h1>
-      <p>Invite people, and block an account when someone leaves.</p>
+      <PageHeader
+        title="Accounts"
+        description="Invite people, and block an account when someone leaves."
+      />
       <AccountsPanel ownEmail={user.email} />
     </main>
   );

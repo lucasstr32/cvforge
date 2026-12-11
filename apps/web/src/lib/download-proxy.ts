@@ -20,12 +20,13 @@ const refuse = (status: number, code: string) =>
 export async function proxyDownload(
   id: string,
   path: (id: string) => string,
+  init?: RequestInit,
 ): Promise<Response> {
   if (!UUID.test(id)) return refuse(404, "NOT_FOUND");
 
   let upstream: Response;
   try {
-    upstream = await apiFetch(path(id));
+    upstream = await apiFetch(path(id), init);
   } catch (error) {
     if (error instanceof SignInRequiredError)
       return refuse(401, "UNAUTHENTICATED");

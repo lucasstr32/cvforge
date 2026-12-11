@@ -60,6 +60,8 @@ type Options = {
   error?: string;
   finished?:
     { kind: "confirmed"; number: number | null } | { kind: "cancelled" };
+  selected?: string;
+  preview?: "with" | "without";
 };
 
 function render(options: Options = {}) {
@@ -74,6 +76,12 @@ function render(options: Options = {}) {
       busy={options.busy ?? false}
       error={options.error}
       finished={options.finished}
+      selected={options.selected ?? null}
+      preview={options.preview ?? "with"}
+      previewBody="{}"
+      onSelect={() => {}}
+      onPreview={() => {}}
+      onReset={() => {}}
       onChooseField={() => {}}
       onChooseSection={() => {}}
       onDialog={() => {}}
@@ -167,7 +175,7 @@ describe("TemplateReviewView before the review", () => {
       error: "INVALID_STATE",
     });
     expect(html).toContain('role="alert"');
-    expect(html).toContain("already confirmed or cancelled");
+    expect(html).toContain("is in use or has changed");
   });
 
   it("shows a message when the template could not be loaded", () => {
@@ -176,49 +184,52 @@ describe("TemplateReviewView before the review", () => {
     expect(html).toContain("find that template");
   });
 
-  it("says a cancelled or confirmed template is closed", () => {
+  it("says a cancelled template is closed", () => {
     expect(
       render({
         review: { id: ID, status: "cancelled", note: null, tree: null },
       }),
     ).toContain("This template was discarded.");
-    expect(
-      render({
-        review: { id: ID, status: "confirmed", note: null, tree: null },
-      }),
-    ).toContain("This template was already confirmed.");
+  });
+
+  it("shows the uploaded document while it is analyzed", () => {
+    const html = render({
+      review: { id: ID, status: "analyzing", note: null, tree: null },
+    });
+    expect(html).toContain('aria-label="The uploaded template"');
   });
 });
 
 describe("TemplateReviewView review", () => {
+  const position = field(
+    "job",
+    "Job title",
+    "remove_line",
+    "position.job_title",
+  );
+
   it("summarizes what was found in plain words", () => {
-    const html = render();
-    expect(html).toContain("We found 4 fields in 2 sections.");
-    expect(html).toContain("A field is one piece of information");
+    expect(render()).toContain("We found 4 fields in 2 sections.");
   });
 
-  it("lists every field and section, nested ones too, with where each comes from", () => {
-    const html = render({
-      review: pending({
-        ...TREE,
-        fields: [
-          field("job", "Job title", "remove_line", "position.job_title"),
-          ...TREE.fields,
-        ],
-      }),
-    });
-    for (const label of [
+  it("lists every field and section in document order, nested ones too", () => {
+    const html = render();
+    const at = [
+      "Cover and header",
       "Candidate name",
       "Family status",
       "Career",
       "Company",
       "Positions",
       "Position title",
-    ]) {
-      expect(html).toContain(label);
-    }
-    expect(html).toContain("From the CV");
-    expect(html).toContain("From the position: job title");
+    ].map((label) => html.indexOf(`>${label}<`));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it("has no Cover and header group when every field is inside a section", () => {
+    const html = render({ review: pending({ ...TREE, fields: [] }) });
+    expect(html).not.toContain("Cover and header");
   });
 
   it("shows the warnings, escaped", () => {
@@ -236,86 +247,94 @@ describe("TemplateReviewView review", () => {
     ).not.toContain("Things to check");
   });
 
-  it("offers a remove-or-keep choice per field and section, with the suggestion marked", () => {
+  it("offers one choice of two per element, starting at the suggestion", () => {
     const html = render();
-    expect(isChecked(radio(html, "field-name", "keep_label_blank"))).toBe(true);
-    expect(isChecked(radio(html, "field-family", "remove_line"))).toBe(true);
-    expect(isChecked(radio(html, "section-career", "remove_section"))).toBe(
+    expect(count(html, 'type="radio"')).toBe(12); // 4 fields and 2 sections
+    expect(isChecked(radio(html, "choice-name", "keep_label_blank"))).toBe(
+      true,
+    );
+    expect(isChecked(radio(html, "choice-name", "remove_line"))).toBe(false);
+    expect(isChecked(radio(html, "choice-career", "remove_section"))).toBe(
       true,
     );
     expect(
-      isChecked(radio(html, "section-positions", "keep_heading_blank_row")),
+      isChecked(radio(html, "choice-positions", "keep_heading_blank_row")),
     ).toBe(true);
-    // 4 fields and 2 sections, one suggested option each.
-    expect(count(html, "Suggested")).toBe(6);
+    expect(html).not.toContain(">Changed<");
   });
 
-  it("follows the Manager's choice and still marks the original suggestion", () => {
-    const choices = suggestedChoices(TREE);
-    choices.fields.family = "keep_label_blank";
-
-    const html = render({ choices });
-
-    expect(isChecked(radio(html, "field-family", "keep_label_blank"))).toBe(
-      true,
-    );
-    expect(isChecked(radio(html, "field-family", "remove_line"))).toBe(false);
-    expect(count(html, "Suggested")).toBe(6);
+  it("names each choice for screen readers", () => {
+    expect(render()).toContain("If a CV has no value for Family status");
   });
 
-  it("shows the not-applicable case as a fixed, disabled Remove with a note", () => {
-    const html = render();
-    expect(count(html, 'value="not_applicable"')).toBe(4);
-    const fixed = radio(html, "na-family", "not_applicable");
-    expect(isChecked(fixed)).toBe(true);
-    expect(fixed).toContain('disabled=""');
-    expect(html).toContain("This cannot be changed");
-  });
-
-  it("summarizes what will be left out when a CV has nothing for it", () => {
-    const html = render();
-    const summary = html.slice(html.indexOf("What will be left out"));
-    expect(summary).toContain("Family status");
-    expect(summary).toContain("Company");
-    expect(summary).toContain("Career");
-    expect(summary).not.toContain("Candidate name");
-  });
-
-  it("updates that summary from the Manager's choices", () => {
+  it("marks only what the Manager changed, and counts it", () => {
     const choices = suggestedChoices(TREE);
     choices.fields.family = "keep_label_blank";
     choices.sections.career = "keep_heading_blank_row";
 
     const html = render({ choices });
-    const summary = html.slice(html.indexOf("What will be left out"));
 
-    expect(summary).not.toContain("Family status");
-    expect(summary).toContain("Company");
-    expect(summary).not.toContain("Career");
+    expect(isChecked(radio(html, "choice-family", "keep_label_blank"))).toBe(
+      true,
+    );
+    expect(count(html, ">Changed<")).toBe(2);
+    expect(html).toContain("2 changed from our suggestion");
   });
 
-  it("says so when nothing will be left out", () => {
-    const choices = suggestedChoices(TREE);
-    for (const key of Object.keys(choices.fields))
-      choices.fields[key] = "keep_label_blank";
-    for (const key of Object.keys(choices.sections))
-      choices.sections[key] = "keep_heading_blank_row";
-
-    expect(render({ choices })).toContain("Nothing will be left out");
+  it("asks nothing about a value that every report has", () => {
+    const html = render({
+      review: pending({ ...TREE, fields: [position, ...TREE.fields] }),
+    });
+    expect(html).toContain("Always filled in (1)");
+    expect(html).toContain("From the position: job title");
+    expect(radio(html, "choice-job", "remove_line")).toBeUndefined();
   });
 
-  it("links the sample report and says what it is", () => {
-    const html = render();
-    expect(html).toContain(`href="/api/templates/${ID}/sample"`);
-    expect(html).toContain("Download a sample report");
-    expect(html).toContain("made-up values");
+  it("still offers the sample as a download", () => {
+    expect(render()).toContain(`href="/api/templates/${ID}/sample"`);
   });
 
-  it("has Confirm and Discard buttons and no dialog until one is pressed", () => {
+  it("has Use and Discard buttons and no dialog until one is pressed", () => {
     const html = render();
     expect(html).toContain("Use this template");
-    expect(html).toContain("Discard this template");
+    expect(html).toContain(">Discard<");
     expect(html).not.toContain('role="alertdialog"');
+  });
+});
+
+describe("TemplateReviewView caption", () => {
+  it("says what the document shows for the selected element and its choice", () => {
+    const choices = suggestedChoices(TREE);
+    const caption = (selected: string, preview: "with" | "without") =>
+      render({ selected, preview, choices });
+    expect(caption("family", "with")).toContain("when the CV has it");
+    expect(caption("family", "without")).toContain("Family status is left out");
+    expect(caption("name", "without")).toContain("with an empty space");
+    expect(caption("career", "without")).toContain(
+      "The whole Career section is left out",
+    );
+  });
+
+  it("offers the sample without a value only once an element is selected", () => {
+    const withoutValue = (html: string) =>
+      /<button[^>]*>Without value</.exec(html)?.[0];
+    expect(withoutValue(render())).toContain("disabled");
+    expect(withoutValue(render({ selected: "family" }))).not.toContain(
+      "disabled",
+    );
+  });
+});
+
+describe("TemplateReviewView of a confirmed template", () => {
+  const html = render({ review: { ...pending(), status: "confirmed" } });
+
+  it("shows the document and the choices in force, with nothing to change", () => {
+    expect(html).toContain('aria-label="Sample report preview"');
+    expect(html).toContain("Hidden");
+    expect(html).toContain("Left blank");
+    expect(html).not.toContain('type="radio"');
+    expect(html).not.toContain("Use this template");
+    expect(html).not.toContain(">Discard<");
   });
 });
 
@@ -343,7 +362,7 @@ describe("TemplateReviewView dialogs", () => {
   it("shows the message for a failed confirm", () => {
     const html = render({ dialog: "confirm", error: "INVALID_STATE" });
     expect(html).toContain('role="alert"');
-    expect(html).toContain("already confirmed or cancelled");
+    expect(html).toContain("is in use or has changed");
   });
 });
 
@@ -375,28 +394,8 @@ describe("TemplateReviewView escaping", () => {
   });
 });
 
-describe("TemplateReviewView cards", () => {
-  it("puts the fields outside any section in a Cover and header card, first", () => {
-    const html = render();
-    expect(html).toContain("Cover and header");
-    expect(html.indexOf("Cover and header")).toBeLessThan(
-      html.indexOf("Candidate name"),
-    );
-    expect(html.indexOf("Candidate name")).toBeLessThan(html.indexOf("Career"));
-  });
-
-  it("has no Cover and header card when every field is inside a section", () => {
-    const html = render({ review: pending({ ...TREE, fields: [] }) });
-    expect(html).not.toContain("Cover and header");
-  });
-
-  it("gives each section its own card with a heading, nested ones a smaller one", () => {
-    const html = render();
-    expect(html).toMatch(/<h3[^>]*>Career<\/h3>/);
-    expect(html).toMatch(/<h4[^>]*>Positions<\/h4>/);
-  });
-
-  it("shows the working word on the buttons while a dialog saves", () => {
+describe("TemplateReviewView while saving", () => {
+  it("shows the working word on the buttons", () => {
     expect(render({ dialog: "confirm", busy: true })).toContain("Confirming…");
     expect(render({ dialog: "cancel", busy: true })).toContain("Discarding…");
     expect(render({ dialog: "confirm" })).not.toContain("Confirming…");

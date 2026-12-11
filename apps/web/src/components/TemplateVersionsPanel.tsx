@@ -1,51 +1,55 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   activateTemplate,
+  deleteTemplate,
   fetchVersions,
+  watchVersions,
 } from "../lib/template-versions-client";
 import type { TemplateVersion } from "../lib/templates";
-import { TemplateVersionsView } from "./TemplateVersionsView";
+import { TemplateVersionsView, type Asking } from "./TemplateVersionsView";
 
-/** Holds the versions state: the list, the open dialog and the result of a switch. */
+/**
+ * Holds the list of templates, kept current while one is being analysed, the open dialog, and
+ * the result of a switch or a deletion.
+ */
 export function TemplateVersionsPanel() {
   const [versions, setVersions] = useState<TemplateVersion[] | null>(null);
   const [problem, setProblem] = useState<string>();
-  const [asking, setAsking] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [activated, setActivated] = useState<number | null>(null);
-  // Counts up to ask for the list again after a switch.
+  const [done, setDone] = useState<string>();
+  // Counts up to ask for the list again after a change.
   const [reload, setReload] = useState(0);
 
-  useEffect(() => {
-    let stopped = false;
-    void fetchVersions().then((result) => {
-      if (stopped) return;
-      if (result.ok) setVersions(result.versions);
-      else setProblem(result.code ?? "UNKNOWN");
-    });
-    return () => {
-      stopped = true;
-    };
-  }, [reload]);
+  useEffect(
+    () => watchVersions(fetchVersions, setVersions, setProblem),
+    [reload],
+  );
 
-  async function activate() {
+  async function confirm() {
     if (asking === null) return;
-    const number = versions?.find((v) => v.id === asking)?.number ?? null;
+    const number = versions?.find((v) => v.id === asking.id)?.number ?? null;
+    const name = number === null ? "The template" : `Version ${number}`;
+    const deleting = asking.action === "delete";
     setBusy(true);
     setError(undefined);
-    const result = await activateTemplate(asking);
+    const result = await (deleting ? deleteTemplate : activateTemplate)(
+      asking.id,
+    );
     if (result.ok) {
       setAsking(null);
-      setActivated(number);
+      setDone(`${name} ${deleting ? "was deleted" : "is now in use"}.`);
       setReload((n) => n + 1);
     } else {
       setError(result.code ?? "UNKNOWN");
     }
     setBusy(false);
   }
+
+  const dismissDone = useCallback(() => setDone(undefined), []);
 
   return (
     <TemplateVersionsView
@@ -54,13 +58,14 @@ export function TemplateVersionsPanel() {
       asking={asking}
       busy={busy}
       error={error}
-      activated={activated}
-      onAsk={(id) => {
-        setAsking(id);
+      done={done}
+      onAsk={(next) => {
+        setAsking(next);
         setError(undefined);
-        setActivated(null);
+        setDone(undefined);
       }}
-      onActivate={activate}
+      onConfirm={confirm}
+      onDismissDone={dismissDone}
     />
   );
 }

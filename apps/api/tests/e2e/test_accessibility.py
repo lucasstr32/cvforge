@@ -12,10 +12,11 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import pytest
+from browser_log import watch
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
 
 from reports_app.domain.entities import TemplateVersion
@@ -63,7 +64,7 @@ def seeded(web_url: str, template_in_use: TemplateVersion) -> Seeded:
     """A position with long names and one ready report, and a template waiting for review."""
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page()
+        page = watch(browser.new_context()).new_page()
         _sign_in(page, web_url, "Manager")
 
         page.get_by_label("Job title").fill(LONG_TEXT)
@@ -72,7 +73,7 @@ def seeded(web_url: str, template_in_use: TemplateVersion) -> Seeded:
         page.wait_for_url(re.compile(r"/positions/[0-9a-f-]{36}$"))
         position_path = urlsplit(page.url).path
         page.locator('input[type="file"]').set_input_files(str(CV))
-        ready = page.get_by_role("cell", name="Ready", exact=True)
+        ready = page.get_by_role("table").get_by_text("Ready", exact=True)
         expect(ready).to_have_count(1, timeout=WAIT_MS)
 
         page.goto(f"{web_url}/templates")
@@ -85,6 +86,17 @@ def seeded(web_url: str, template_in_use: TemplateVersion) -> Seeded:
     return Seeded(position_path=position_path, review_path=review_path)
 
 
+def _ours(violation: dict[str, Any]) -> list[dict[str, Any]]:
+    """The elements of a violation that the app answers for. The colours inside the drawn Word
+    document are the template's own, and the preview must show them as they are. The drawing is
+    the only shadow root, and axe gives an element in one a nested target. Only contrast is
+    left out: the other rules hold in the document too."""
+    nodes: list[dict[str, Any]] = violation["nodes"]
+    if violation["id"] != "color-contrast":
+        return nodes
+    return [node for node in nodes if not isinstance(node["target"][0], list)]
+
+
 def _check(page: Page, where: str, axe_source: str, problems: list[str]) -> None:
     """Add what is wrong with the page as it is now to `problems`."""
     page.wait_for_load_state("networkidle")
@@ -94,11 +106,12 @@ def _check(page: Page, where: str, axe_source: str, problems: list[str]) -> None
     options = {"runOnly": {"type": "tag", "values": AXE_TAGS}}
     results = page.evaluate("options => axe.run(document, options)", options)
     for violation in results["violations"]:
-        if violation["impact"] in BLOCKING:
-            targets = ", ".join(str(node["target"]) for node in violation["nodes"][:3])
+        nodes = _ours(violation)
+        if violation["impact"] in BLOCKING and nodes:
+            targets = ", ".join(str(node["target"]) for node in nodes[:3])
             problems.append(
                 f"{where}: {violation['id']} ({violation['impact']}) on "
-                f"{len(violation['nodes'])} element(s), such as {targets}"
+                f"{len(nodes)} element(s), such as {targets}"
             )
 
 
@@ -122,7 +135,7 @@ def _context(browser: Browser, width: int, theme: Theme) -> BrowserContext:
         viewport={"width": width, "height": 800}, color_scheme=theme, bypass_csp=True
     )
     context.add_init_script(f"try {{ localStorage.setItem('theme', '{theme}'); }} catch (e) {{}}")
-    return context
+    return watch(context)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])

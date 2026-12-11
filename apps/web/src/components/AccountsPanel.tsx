@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   fetchAccounts,
   inviteAccount,
@@ -104,6 +104,8 @@ export function AccountsPanel({ ownEmail }: { ownEmail: string }) {
     setBusy(false);
   }
 
+  const dismissNotice = useCallback(() => setNotice(undefined), []);
+
   return (
     <AccountsView
       accounts={accounts}
@@ -122,6 +124,7 @@ export function AccountsPanel({ ownEmail }: { ownEmail: string }) {
         setNotice(undefined);
       }}
       onConfirm={confirm}
+      onDismissNotice={dismissNotice}
     />
   );
 }

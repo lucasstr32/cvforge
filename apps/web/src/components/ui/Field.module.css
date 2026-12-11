@@ -1,0 +1,25 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field label {
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.message {
+  color: var(--muted);
+  font-size: var(--text-small);
+  line-height: 1.25rem;
+}
+
+.error {
+  color: var(--danger);
+}

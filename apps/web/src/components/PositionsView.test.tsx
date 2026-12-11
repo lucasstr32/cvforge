@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Position } from "../lib/positions";
 import { PositionsView } from "./PositionsView";
 
-const noop = async () => {};
+const noop = async () => null;
 
 const position: Position = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -12,9 +12,9 @@ const position: Position = {
   created_at: "2026-11-15T10:00:00Z",
 };
 
-function render(positions: Position[], error?: string) {
+function render(positions: Position[]) {
   return renderToStaticMarkup(
-    <PositionsView positions={positions} error={error} createAction={noop} />,
+    <PositionsView positions={positions} createAction={noop} />,
   );
 }
 
@@ -22,6 +22,7 @@ describe("PositionsView", () => {
   it("shows an empty state and still offers the form", () => {
     const html = render([]);
     expect(html).toContain("No positions yet");
+    expect(html).toContain("create the first one");
     expect(html).toContain('name="jobTitle"');
     expect(html).toContain('name="hiringCompany"');
   });
@@ -49,24 +50,6 @@ describe("PositionsView", () => {
     expect(html).toContain("&lt;img");
   });
 
-  it("shows no error unless there is one", () => {
-    expect(render([])).not.toContain('role="alert"');
-  });
-
-  it("shows the message for the error code, not the code", () => {
-    const html = render([], "INVALID_INPUT");
-    expect(html).toContain('role="alert"');
-    expect(html).toMatch(/job title.*hiring company/i);
-    expect(html).not.toContain("INVALID_INPUT");
-  });
-
-  it("shows the generic message for a code it does not know", () => {
-    const html = render([], "<script>alert(1)</script>");
-    expect(html).toContain("Something went wrong. Please try again.");
-    // React adds its own script for forms, so look for the text that was passed in.
-    expect(html).not.toContain("alert(1)");
-  });
-
   it("gives the full title and company on hover, so long ones can be cut short", () => {
     const html = render([
       {
@@ -79,15 +62,15 @@ describe("PositionsView", () => {
     expect(html).toContain(`title="${"C".repeat(150)}"`);
   });
 
-  it("reads Company — Position — Date, in that order", () => {
+  it("reads Position, Company, Date, in that order, with no dashes between", () => {
     const html = render([position]);
-    const company = html.indexOf("Acme");
     const title = html.indexOf("Data Engineer");
+    const company = html.indexOf("Acme");
     const date = html.indexOf("15 Nov 2026");
-    expect(company).toBeGreaterThan(-1);
-    expect(company).toBeLessThan(title);
-    expect(title).toBeLessThan(date);
-    expect(html.match(/>—</g)).toHaveLength(2);
+    expect(title).toBeGreaterThan(-1);
+    expect(title).toBeLessThan(company);
+    expect(company).toBeLessThan(date);
+    expect(html).not.toContain(">—<");
   });
 
   it("shows a day only, never a time of day or a time zone", () => {

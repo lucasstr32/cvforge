@@ -6,6 +6,7 @@ blob folder. The test reads where they are from the environment and skips when i
 
     E2E_WEB_URL                the web app, such as http://localhost:3000
     E2E_BLOB_DIR               the blob folder the api and the worker share
+    E2E_ARTIFACTS_DIR          optional: where a failing test saves its pages
     TEST_DATABASE_MIGRATIONS_URL (with DB_MIGRATIONS_PASSWORD)  the schema owner, `_test` only
 
 The seed writes to the database, so the same `_test` guard as the integration tests applies.
@@ -19,6 +20,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+from browser_log import save_pages
 from sqlalchemy import Engine, text
 
 from reports_app.config import DbSettings, check_url
@@ -43,6 +45,19 @@ def _required(name: str) -> str:
     if not value:
         pytest.skip(f"{name} is not set: start the local stack first")
     return value
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Iterator[None]:
+    """A failing test saves its error, and a screenshot and the HTML of its open pages, before
+    they close."""
+    report = yield
+    folder = os.environ.get("E2E_ARTIFACTS_DIR")
+    if folder and report.failed and call.when == "call":
+        save_pages(Path(folder), item.name)
+        with (Path(folder) / "failures.txt").open("a", encoding="utf-8") as failures:
+            failures.write(f"== {item.name}\n{report.longreprtext}\n{report.capstdout}\n")
+    return report
 
 
 @pytest.fixture(scope="session")

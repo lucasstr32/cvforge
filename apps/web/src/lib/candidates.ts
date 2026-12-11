@@ -26,6 +26,10 @@ const STATUS_LABELS: Record<string, string> = {
   failed: "Failed",
 };
 
+/** The reports "Update outdated reports" makes again: the same rule as the API. */
+export const isOutdated = (candidate: CandidateRow): boolean =>
+  candidate.report_status === "ready" && candidate.is_outdated;
+
 /** A ready report that is out of date is shown as Outdated, whatever else is true of it. */
 export function statusLabel(status: string | null, isOutdated = false): string {
   if (status === "ready" && isOutdated) return "Outdated";
@@ -98,12 +102,12 @@ const ACTION_MESSAGES: Record<string, string> = {
   STORAGE_UNAVAILABLE: "The file could not be saved. Please try again.",
 };
 
-/** The same for the "Update all reports" action, whose 409 means something else. */
-export function updateTemplateMessage(code: string | undefined): string {
+/** The same for "Update outdated reports", which is about the position, not a candidate. */
+export function updateOutdatedMessage(code: string | undefined): string {
   const messages: Record<string, string> = {
     INVALID_STATE:
-      "This position is already up to date, or a report is still being made. Refresh the page.",
-    NO_TEMPLATE: "No template in use — ask a Manager.",
+      "A report of this position has just started. Refresh the page and try again.",
+    NOT_FOUND: "This position no longer exists. Refresh the page.",
   };
   return (code !== undefined && messages[code]) || actionMessage(code);
 }
@@ -120,6 +124,7 @@ export function actionMessage(code: string | undefined): string {
 export function deleteMessage(code: string | undefined): string {
   const messages: Record<string, string> = {
     FORBIDDEN: "Only Managers can delete.",
+    INVALID_STATE: "This is in use, so it can't be deleted.",
     NOT_FOUND: "This was already deleted. Refresh the page.",
     UNAUTHENTICATED: "Your session has ended. Sign in again.",
   };

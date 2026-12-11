@@ -1,6 +1,7 @@
 import { deleteMessage } from "../lib/candidates";
+import { DialogButtons } from "./DialogButtons";
 import { Modal } from "./Modal";
-import styles from "./DeleteDialog.module.css";
+import { MessageLine } from "./ui/Field";
 
 type DeleteDialogProps = {
   /** What will be deleted, by name: "Delete Data Engineer?". */
@@ -21,19 +22,18 @@ export function DeleteDialog(props: DeleteDialogProps) {
     <Modal labelledBy="delete-title" onClose={props.onCancel}>
       <h2 id="delete-title">{title}</h2>
       <p>{details} This cannot be undone.</p>
-      {error !== undefined && (
-        <p role="alert" className={styles.error}>
-          {deleteMessage(error)}
-        </p>
-      )}
-      <div className={styles.actions}>
-        <button type="button" onClick={props.onConfirm} disabled={busy}>
-          Yes, delete
-        </button>
-        <button type="button" onClick={props.onCancel} disabled={busy}>
-          Go back
-        </button>
-      </div>
+      <MessageLine
+        error={error !== undefined ? deleteMessage(error) : undefined}
+        lines={2}
+      />
+      <DialogButtons
+        confirmLabel="Yes, delete"
+        busyLabel="Deleting…"
+        danger
+        busy={busy}
+        onConfirm={props.onConfirm}
+        onCancel={props.onCancel}
+      />
     </Modal>
   );
 }

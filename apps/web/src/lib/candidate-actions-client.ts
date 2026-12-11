@@ -1,6 +1,7 @@
 /**
- * The candidate and position actions' calls to the web app's routes: generate again, upload an
- * updated CV, move a position to the template in use, and delete a candidate or a position. Runs in the browser, so no server-only code here. Every call answers with a result,
+ * The candidate and position actions' calls to the web app's routes: generate again (one report,
+ * or every outdated one of a position), upload an updated CV, and delete a candidate or a
+ * position. Runs in the browser, so no server-only code here. Every call answers with a result,
  * never a thrown error; a failure carries a code only.
  */
 import { checkFile } from "./upload-rules";
@@ -37,6 +38,18 @@ export function regenerateReport(
   fetchImpl: Fetch = fetch,
 ): Promise<ActionResult> {
   return send(`/api/candidates/${candidateId}/regenerate`, {}, fetchImpl);
+}
+
+/** Every report of the position that shows as Outdated. The API decides which they are. */
+export function regenerateOutdated(
+  positionId: string,
+  fetchImpl: Fetch = fetch,
+): Promise<ActionResult> {
+  return send(
+    `/api/positions/${positionId}/regenerate-outdated`,
+    {},
+    fetchImpl,
+  );
 }
 
 /** The type and size are checked here first, to save a round trip; the API checks again. */

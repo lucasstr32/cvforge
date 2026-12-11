@@ -4,11 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 const pathname = vi.hoisted(() => ({ current: "/positions/abc" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
 
-import { NavLinks } from "./NavLinks";
+import { NavLinks, type NavLink } from "./NavLinks";
 
-const LINKS = [
-  { href: "/positions", label: "Positions" },
-  { href: "/templates", label: "Templates" },
+const LINKS: NavLink[] = [
+  { href: "/positions", label: "Positions", icon: "positions" },
+  { href: "/templates", label: "Templates", icon: "templates" },
 ];
 
 describe("NavLinks", () => {
@@ -16,8 +16,8 @@ describe("NavLinks", () => {
     pathname.current = "/positions/abc";
     const html = renderToStaticMarkup(<NavLinks links={LINKS} />);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    const current = /<a [^>]*aria-current="page"[^>]*>([^<]*)</.exec(html);
-    expect(current?.[1]).toBe("Positions");
+    const current = /<a [^>]*aria-current="page"[^>]*>(.*?)<\/a>/.exec(html);
+    expect(current?.[1].replace(/<[^>]*>/g, "")).toBe("Positions");
   });
 
   it("marks nothing on a page outside the links", () => {

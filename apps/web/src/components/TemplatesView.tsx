@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import styles from "./TemplatesView.module.css";
+import { PageHeader } from "./ui/PageHeader";
 
-/** The Templates page: upload on the left, the versions on the right; stacked when narrow. */
+/** The Templates page: the upload on top, the versions under it. */
 export function TemplatesView({
   upload,
   versions,
@@ -10,10 +11,12 @@ export function TemplatesView({
   versions: ReactNode;
 }) {
   return (
-    <main className={styles.page}>
-      <h1>Templates</h1>
-      <p>The template in use stays in use until you confirm a new one.</p>
-      <div className={styles.columns}>
+    <main>
+      <PageHeader
+        title="Templates"
+        description="The template in use stays in use until you confirm a new one."
+      />
+      <div className={styles.stack}>
         {upload}
         {versions}
       </div>

@@ -1,0 +1,39 @@
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.confirm {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.confirm:not(:disabled):hover {
+  background: var(--brand-hover);
+}
+
+.danger {
+  background: var(--danger-fill);
+  color: var(--on-brand);
+}
+
+.danger:not(:disabled):hover {
+  background: var(--danger-fill-hover);
+}
+
+/* An unseen copy of the idle words holds the width, so nothing moves while it works. */
+.confirm,
+.danger {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.confirm::after,
+.danger::after {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content: attr(data-label);
+}

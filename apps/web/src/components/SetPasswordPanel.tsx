@@ -66,6 +66,8 @@ export function SetPasswordPanel({
       submitLabel="Set password"
       busy={busy}
       error={error}
+      // The password rules are the longest message, and need most of a narrow screen.
+      errorLines={4}
       done={done}
       onSubmit={onSubmit}
     >

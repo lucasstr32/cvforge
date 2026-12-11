@@ -15,7 +15,8 @@ describe("AnalysingNotice", () => {
     expect(html).toContain('aria-busy="true"');
   });
 
-  it("starts the elapsed time at zero, without announcing every tick", () => {
-    expect(html).toMatch(/<[^>]*aria-hidden="true"[^>]*>[^<]*0 s/);
+  it("says that the page can be left, and where the template will be", () => {
+    expect(html).toContain("You can leave this page");
+    expect(html).toContain("under Templates");
   });
 });

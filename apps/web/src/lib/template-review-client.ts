@@ -67,24 +67,6 @@ export async function confirmTemplate(
   }
 }
 
-export async function cancelTemplate(
-  id: string,
-  fetchImpl: Fetch = fetch,
-): Promise<{ ok: true } | { ok: false; code: string | undefined }> {
-  try {
-    const response = await fetchImpl(`/api/templates/${id}/cancel`, {
-      method: "POST",
-    });
-    if (response.ok) return { ok: true };
-    return {
-      ok: false,
-      code: codeOf(await response.json().catch(() => undefined)),
-    };
-  } catch {
-    return { ok: false, code: undefined };
-  }
-}
-
 export async function retryAnalysis(
   id: string,
   fetchImpl: Fetch = fetch,

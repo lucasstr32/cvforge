@@ -40,14 +40,14 @@ export type TemplateReview = {
   tree: ReviewTree | null;
 };
 
-/** One row of the versions table: a confirmed version. */
+/** One template of the list: a confirmed version, or one that is not finished. */
 export type TemplateVersion = {
   id: string;
   number: number | null;
   status: string;
   note: string | null;
-  /** The sign-in object id of the person: no names are stored. */
-  uploaded_by: string;
+  /** An email, or null when the account no longer exists. */
+  uploaded_by: string | null;
   uploaded_at: string | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
@@ -124,27 +124,60 @@ export function changesFrom(
   return { fields, sections };
 }
 
-/** The labels that disappear from a report when the CV has nothing for them. */
-export function whatWillBeRemoved(
-  tree: ReviewTree,
-  choices: Choices,
-): { fields: string[]; sections: string[] } {
-  return {
-    fields: allFields(tree)
-      .filter((f) => choices.fields[f.key] === "remove_line")
-      .map((f) => f.label),
-    sections: allSections(tree.sections)
-      .filter((s) => choices.sections[s.key] === "remove_section")
-      .map((s) => s.label),
-  };
+/** Values that every report has, so there is nothing to choose for them. */
+const ALWAYS_FILLED = new Set([
+  "position.job_title",
+  "position.hiring_company",
+  "system.report_date",
+]);
+
+export const isAlwaysFilled = (field: ReviewField): boolean =>
+  ALWAYS_FILLED.has(field.source);
+
+/** The fields that never need a choice, from anywhere in the tree. */
+export const alwaysFilled = (tree: ReviewTree): ReviewField[] =>
+  allFields(tree).filter(isAlwaysFilled);
+
+/** How many choices differ from the suggestion. */
+export function changeCount(tree: ReviewTree, choices: Choices): number {
+  const { fields, sections } = changesFrom(tree, choices);
+  return Object.keys(fields).length + Object.keys(sections).length;
 }
 
-/**
- * The last characters of an id, enough to tell two people apart in a table. The end, because
- * the local sign-in ids all start the same way.
- */
-export const shortId = (id: string | null): string =>
-  id === null ? "–" : id.slice(-8);
+export type Selected = {
+  key: string;
+  label: string;
+  /** What happens when a CV has no value for it; null when it always has one. */
+  outcome: "hidden" | "blank" | null;
+  kind: "field" | "section";
+};
+
+/** What is known about one element, by its key: a click in the document gives only that. */
+export function elementOf(
+  tree: ReviewTree,
+  choices: Choices,
+  key: string | null,
+): Selected | null {
+  const section = allSections(tree.sections).find((s) => s.key === key);
+  if (section) {
+    const hidden = choices.sections[section.key] === "remove_section";
+    const outcome = hidden ? "hidden" : "blank";
+    return { key: section.key, label: section.label, outcome, kind: "section" };
+  }
+  const field = allFields(tree).find((f) => f.key === key);
+  if (!field) return null;
+  const hidden = choices.fields[field.key] === "remove_line";
+  const outcome = isAlwaysFilled(field) ? null : hidden ? "hidden" : "blank";
+  return { key: field.key, label: field.label, outcome, kind: "field" };
+}
+
+/** Who did something: their email, as accounts have no name. */
+export const personOf = (email: string | null): string =>
+  email ?? "a deleted account";
+
+/** A date and time in UTC, to tell apart two uploads of the same day. */
+export const minuteOf = (iso: string | null): string =>
+  iso === null ? "–" : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
 /** A date as YYYY-MM-DD in UTC, so every viewer sees the same day. */
 export const dayOf = (iso: string | null): string =>
@@ -187,8 +220,7 @@ const MESSAGES: Record<string, string> = {
     "The AI service is unavailable. Please try again later; if it persists, contact support.",
   AI_REJECTED_CONTENT:
     "The AI service declined to process this template. Please check the file.",
-  INVALID_STATE:
-    "This template was already confirmed or cancelled. Reload the page.",
+  INVALID_STATE: "This template is in use or has changed. Reload the page.",
   NOT_FOUND: "We couldn't find that template. Go back and try again.",
   FORBIDDEN: "Your role doesn't allow this action.",
   UNAUTHENTICATED: "Your session has ended. Sign in again.",

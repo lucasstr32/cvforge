@@ -1,0 +1,9 @@
+/* A button for something that cannot be undone: quiet until it is looked at. */
+.quietDanger {
+  background: transparent;
+  color: var(--danger);
+}
+
+.quietDanger:not(:disabled):hover {
+  background: var(--surface-hover);
+}

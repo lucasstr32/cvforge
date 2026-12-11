@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   actionMessage,
   deleteMessage,
-  updateTemplateMessage,
+  updateOutdatedMessage,
   displayName,
   failureMessage,
   statusLabel,
@@ -106,17 +106,15 @@ describe("actionMessage", () => {
   });
 });
 
-describe("updateTemplateMessage", () => {
-  it("words the 409 for the position, not for a candidate", () => {
-    expect(updateTemplateMessage("INVALID_STATE")).toContain(
-      "already up to date",
-    );
-    expect(updateTemplateMessage("NO_TEMPLATE")).toContain("ask a Manager");
+describe("updateOutdatedMessage", () => {
+  it("words the refusals for the position, not for a candidate", () => {
+    expect(updateOutdatedMessage("INVALID_STATE")).toContain("this position");
+    expect(updateOutdatedMessage("NOT_FOUND")).toContain("This position");
   });
 
   it("falls back to the action messages", () => {
-    expect(updateTemplateMessage("UNAUTHENTICATED")).toContain("Sign in again");
-    expect(updateTemplateMessage("<x>")).toBe(
+    expect(updateOutdatedMessage("UNAUTHENTICATED")).toContain("Sign in again");
+    expect(updateOutdatedMessage("<x>")).toBe(
       "Something went wrong. Please try again.",
     );
   });

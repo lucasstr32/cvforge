@@ -51,6 +51,7 @@ function show(props: Partial<Parameters<typeof AccountsView>[0]>) {
         onInvite={() => {}}
         onAsk={() => {}}
         onConfirm={() => {}}
+        onDismissNotice={() => {}}
         {...props}
       />,
     ),

@@ -1,0 +1,43 @@
+.region {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  left: var(--space-6);
+  z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 28rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  pointer-events: auto;
+}
+
+.toast p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.success > svg {
+  color: var(--ready-fg);
+}
+
+.error > svg {
+  color: var(--danger);
+}
+
+.close {
+  min-height: 1.75rem;
+  padding: 0 var(--space-1);
+  background: transparent;
+  color: var(--muted);
+}

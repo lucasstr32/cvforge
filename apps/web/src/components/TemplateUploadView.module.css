@@ -1,21 +1,22 @@
-.card {
+.form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.25rem;
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  gap: var(--space-3);
+  max-width: 40rem;
 }
 
-.card h2 {
-  margin: 0;
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
-.card p {
-  margin: 0;
+/* A line of its own, so choosing a file never moves the card. */
+.fileName {
+  min-height: 1.5rem;
+  font-weight: 600;
 }
 
-.error {
-  color: var(--danger);
+.form button[type="submit"] {
+  width: 100%;
 }

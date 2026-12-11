@@ -2,19 +2,24 @@
 
 import { useEffect, useState } from "react";
 import {
-  cancelTemplate,
   confirmTemplate,
   fetchReview,
   retryAnalysis,
   watchReview,
 } from "../lib/template-review-client";
+import { deleteTemplate } from "../lib/template-versions-client";
 import {
   changesFrom,
+  elementOf,
   suggestedChoices,
   type Choices,
   type TemplateReview,
 } from "../lib/templates";
-import { TemplateReviewView, type Finished } from "./TemplateReviewView";
+import {
+  TemplateReviewView,
+  type Finished,
+  type Preview,
+} from "./TemplateReviewView";
 
 const NO_CHOICES: Choices = { fields: {}, sections: {} };
 
@@ -26,6 +31,8 @@ export function TemplateReviewPanel({ id }: { id: string }) {
   const [review, setReview] = useState<TemplateReview | null>(null);
   const [problem, setProblem] = useState<string>();
   const [edited, setEdited] = useState<Choices | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview>("with");
   const [dialog, setDialog] = useState<"confirm" | "cancel" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -40,6 +47,23 @@ export function TemplateReviewPanel({ id }: { id: string }) {
 
   const tree = review?.tree ?? null;
   const choices = edited ?? (tree ? suggestedChoices(tree) : NO_CHOICES);
+
+  // With a value for everything the choices change nothing, so the sample is not drawn again.
+  const missing =
+    preview === "without" && tree && elementOf(tree, choices, selected)?.outcome
+      ? selected
+      : null;
+  const previewBody = JSON.stringify({
+    ...(tree && missing !== null && changesFrom(tree, choices)),
+    missing,
+  });
+
+  /** A choice shows its effect at once: the sample without that element. */
+  function choose(key: string, next: Choices) {
+    setEdited(next);
+    setSelected(key);
+    setPreview("without");
+  }
 
   async function confirm() {
     if (!tree) return;
@@ -58,7 +82,7 @@ export function TemplateReviewPanel({ id }: { id: string }) {
   async function cancel() {
     setBusy(true);
     setError(undefined);
-    const result = await cancelTemplate(id);
+    const result = await deleteTemplate(id);
     if (result.ok) {
       setFinished({ kind: "cancelled" });
       setDialog(null);
@@ -91,11 +115,20 @@ export function TemplateReviewPanel({ id }: { id: string }) {
       busy={busy}
       error={error}
       finished={finished}
+      selected={selected}
+      preview={missing === null ? "with" : "without"}
+      previewBody={previewBody}
+      onSelect={setSelected}
+      onPreview={setPreview}
+      onReset={() => setEdited(null)}
       onChooseField={(key, value) =>
-        setEdited({ ...choices, fields: { ...choices.fields, [key]: value } })
+        choose(key, {
+          ...choices,
+          fields: { ...choices.fields, [key]: value },
+        })
       }
       onChooseSection={(key, value) =>
-        setEdited({
+        choose(key, {
           ...choices,
           sections: { ...choices.sections, [key]: value },
         })

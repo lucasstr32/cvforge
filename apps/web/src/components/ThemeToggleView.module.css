@@ -1,25 +1,15 @@
 .toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
-  border-radius: 50%;
+  width: var(--control-height);
+  padding: 0;
   background: transparent;
-  color: inherit;
+  color: var(--muted);
   font-size: 1.1rem;
   line-height: 1;
-  cursor: pointer;
 }
 
 .toggle:hover {
-  background: var(--brand-hover);
-}
-
-.toggle:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+  background: var(--surface-hover);
+  color: var(--foreground);
 }
 
 /* Light shows the moon (switch to dark), dark shows the sun. */

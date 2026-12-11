@@ -1,8 +1,10 @@
 import type { Role } from "../lib/auth-callbacks";
 import styles from "./Nav.module.css";
-import { NavLinks } from "./NavLinks";
+import { NavLinks, type NavLink } from "./NavLinks";
 import { ThemeTogglePanel } from "./ThemeTogglePanel";
 import { Tooltip } from "./Tooltip";
+import { Icon } from "./ui/Icon";
+import { Logo } from "./ui/Logo";
 
 type NavProps = {
   name: string;
@@ -18,8 +20,8 @@ const ROLE_HELP = {
 };
 
 /**
- * The top bar. Links depend on the role, but hiding a link is only a convenience: the API
- * enforces the role on every request.
+ * The sidebar, or a bar at the top on a narrow screen. Links depend on the role, but hiding a
+ * link is only a convenience: the API enforces the role on every request.
  */
 export function Nav({ name, roles, signOutAction }: NavProps) {
   const isManager = roles.includes("Manager");
@@ -28,37 +30,47 @@ export function Nav({ name, roles, signOutAction }: NavProps) {
     : roles.includes("Consultant")
       ? "Consultant"
       : null;
-  const links = [
-    { href: "/positions", label: "Positions" },
+  const links: NavLink[] = [
+    { href: "/positions", label: "Positions", icon: "positions" },
     ...(isManager
-      ? [
-          { href: "/templates", label: "Templates" },
-          { href: "/accounts", label: "Accounts" },
-        ]
+      ? ([
+          { href: "/templates", label: "Templates", icon: "templates" },
+          { href: "/accounts", label: "Accounts", icon: "accounts" },
+        ] satisfies NavLink[])
       : []),
   ];
   return (
     <header className={styles.bar}>
-      <div className={styles.left}>
-        <span className={styles.product}>CVForge</span>
-        <nav className={styles.links} aria-label="Main">
-          <NavLinks links={links} />
-        </nav>
-      </div>
-      <div className={styles.user}>
-        <span className={`truncate ${styles.name}`} title={name}>
-          {name}
-        </span>
-        {badge && (
-          <Tooltip text={ROLE_HELP[badge]}>
-            <span className={styles.badge}>{badge}</span>
-          </Tooltip>
-        )}
+      <div className={styles.brand}>
+        <Logo />
         <ThemeTogglePanel />
+      </div>
+      <nav className={styles.links} aria-label="Main">
+        <NavLinks links={links} />
+      </nav>
+      <div className={styles.user}>
+        <div className={styles.who}>
+          <span className={`truncate ${styles.name}`} title={name}>
+            {name}
+          </span>
+          {badge && (
+            <Tooltip text={ROLE_HELP[badge]}>
+              <span className="badge badgeBrand">{badge}</span>
+            </Tooltip>
+          )}
+        </div>
         <form action={signOutAction}>
-          <button type="submit">Sign out</button>
+          <button type="submit">
+            <Icon name="signOut" size={16} />
+            Sign out
+          </button>
         </form>
       </div>
     </header>
   );
+}
+
+/** Holds the sidebar's place while the session is read, so the page does not jump sideways. */
+export function NavPlaceholder() {
+  return <div className={styles.bar} aria-hidden="true" />;
 }

@@ -37,10 +37,14 @@ describe("Nav", () => {
     expect(html).not.toContain(">Consultant</span>");
   });
 
-  it("holds the theme toggle in the bar", () => {
-    expect(render(["Consultant"])).toContain(
+  it("holds the theme toggle beside the product name, away from Sign out", () => {
+    const html = render(["Consultant"]);
+    const toggle = html.indexOf(
       'aria-label="Switch between light and dark theme"',
     );
+    expect(toggle).toBeGreaterThan(html.indexOf("CVForge"));
+    expect(toggle).toBeLessThan(html.indexOf("<nav"));
+    expect(html.indexOf("Sign out")).toBeGreaterThan(html.indexOf("</nav>"));
   });
 
   it("shows the product name at the left of the bar", () => {

@@ -1,13 +1,12 @@
 import { uploadMessage } from "../lib/upload-rules";
 import type { UploadItem } from "../lib/upload-client";
+import { FileDrop } from "./FileDrop";
 import styles from "./UploadView.module.css";
 
 type UploadViewProps = {
   items: UploadItem[];
   busy: boolean;
-  dragging: boolean;
   onFiles: (files: File[]) => void;
-  onDraggingChange: (dragging: boolean) => void;
 };
 
 const STATE_TEXT: Record<UploadItem["state"], string> = {
@@ -17,58 +16,56 @@ const STATE_TEXT: Record<UploadItem["state"], string> = {
   rejected: "Not uploaded",
 };
 
+const STATE_BADGE: Record<UploadItem["state"], string> = {
+  queued: "badge",
+  uploading: "badge badgeBrand",
+  accepted: "badge badgeReady",
+  rejected: "badge badgeFailed",
+};
+
 /** The drop area and the per-file results. All state lives in UploadPanel. */
-export function UploadView({
-  items,
-  busy,
-  dragging,
-  onFiles,
-  onDraggingChange,
-}: UploadViewProps) {
+export function UploadView({ items, busy, onFiles }: UploadViewProps) {
   return (
-    <section aria-label="Upload CVs">
-      <div
-        className={`${styles.drop} ${dragging ? styles.dragging : ""}`}
-        onDragOver={(event) => {
-          event.preventDefault();
-          onDraggingChange(true);
-        }}
-        onDragLeave={() => onDraggingChange(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          onDraggingChange(false);
-          if (!busy) onFiles(Array.from(event.dataTransfer.files));
-        }}
+    <section aria-label="Upload CVs" className={styles.section}>
+      <FileDrop
+        buttonLabel="Choose files"
+        accept="application/pdf,.pdf"
+        multiple
+        busy={busy}
+        onFiles={onFiles}
       >
-        <p>Drop up to 10 PDF CVs here, 2 MB each, or</p>
-        <label className={styles.choose}>
-          Choose files
-          <input
-            type="file"
-            multiple
-            accept="application/pdf,.pdf"
-            disabled={busy}
-            className={styles.input}
-            onChange={(event) => {
-              onFiles(Array.from(event.target.files ?? []));
-              event.target.value = ""; // the same file can be chosen again
-            }}
-          />
-        </label>
+        Drop up to 10 PDF CVs here, 2 MB each, or
+      </FileDrop>
+      {/* Always there, always the same height: the table below never moves. */}
+      <div
+        className={styles.results}
+        aria-live="polite"
+        role="region"
+        aria-label="Upload results"
+        tabIndex={items.length > 0 ? 0 : undefined}
+      >
+        {items.length === 0 ? (
+          <p className="muted">The files you choose are listed here.</p>
+        ) : (
+          <ul>
+            {items.map((item, index) => (
+              <li key={index}>
+                <span className="truncate" title={item.name}>
+                  {item.name}
+                </span>
+                <span className={STATE_BADGE[item.state]}>
+                  {STATE_TEXT[item.state]}
+                </span>
+                {item.state === "rejected" && (
+                  <span className={`muted ${styles.reason}`}>
+                    {uploadMessage(item.code)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {items.length > 0 && (
-        <ul className={styles.results} aria-live="polite">
-          {items.map((item, index) => (
-            <li key={index}>
-              <span>{item.name}</span>{" "}
-              <span className={styles.state}>
-                {STATE_TEXT[item.state]}
-                {item.state === "rejected" && `: ${uploadMessage(item.code)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

@@ -13,7 +13,6 @@ export function UploadPanel({ positionId }: { positionId: string }) {
   const router = useRouter();
   const [items, setItems] = useState<UploadItem[]>([]);
   const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
 
   async function onFiles(files: File[]) {
     if (files.length === 0) return;
@@ -34,13 +33,5 @@ export function UploadPanel({ positionId }: { positionId: string }) {
     }
   }
 
-  return (
-    <UploadView
-      items={items}
-      busy={busy}
-      dragging={dragging}
-      onFiles={onFiles}
-      onDraggingChange={setDragging}
-    />
-  );
+  return <UploadView items={items} busy={busy} onFiles={onFiles} />;
 }

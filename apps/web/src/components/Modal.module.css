@@ -2,19 +2,19 @@
 .modal {
   margin: auto;
   width: calc(100% - 2rem);
-  max-width: 36rem;
-  padding: 1rem;
+  max-width: 30rem;
+  padding: var(--space-6);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-large);
   background: var(--surface);
   color: inherit;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-raised);
 }
 
 .modal[open] {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-4);
 }
 
 .modal::backdrop {

@@ -1,25 +1,22 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import { Spinner } from "./Spinner";
 import styles from "./AnalysingNotice.module.css";
 
-/**
- * Shown while the template is analysed. The message is a polite live region; the seconds
- * counter is hidden from screen readers, so it does not announce every tick.
- */
+/** Shown while the template is analysed. The server does it, so the Manager can leave. */
 export function AnalysingNotice() {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
   return (
-    <div className={styles.notice} aria-live="polite" aria-busy="true">
+    <div
+      className={`card ${styles.notice}`}
+      aria-live="polite"
+      aria-busy="true"
+    >
       <Spinner label="Analysing the template… this can take several minutes." />
-      <p>You can leave this page open.</p>
-      <p className={styles.elapsed} aria-hidden="true">
-        {seconds} s
+      <p className="muted">
+        We are finding where each piece of information goes. The list of
+        elements will show here.
+      </p>
+      <p className="muted">
+        You can leave this page: the analysis continues, and you will find the
+        template under Templates.
       </p>
     </div>
   );

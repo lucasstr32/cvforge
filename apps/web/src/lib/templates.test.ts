@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_TEMPLATE_BYTES,
+  alwaysFilled,
+  changeCount,
   changesFrom,
   checkTemplateFile,
+  elementOf,
   suggestedChoices,
   sourceText,
   templateMessage,
   treeSummary,
-  whatWillBeRemoved,
   type ReviewTree,
 } from "./templates";
 
@@ -99,24 +101,49 @@ describe("choices", () => {
   });
 });
 
-describe("whatWillBeRemoved", () => {
-  it("lists the labels that are removed when empty, in document order", () => {
-    expect(whatWillBeRemoved(TREE, suggestedChoices(TREE))).toEqual({
-      fields: ["Family status", "Company"],
-      sections: ["Career"],
-    });
+describe("elements", () => {
+  const tree: ReviewTree = {
+    ...TREE,
+    fields: [
+      field("job", "Job title", "remove_line", "position.job_title"),
+      field("mail", "Contact", "remove_line", "position.consultant_email"),
+      ...TREE.fields,
+    ],
+  };
+
+  it("knows which values every report has; the consultant's email may be missing", () => {
+    expect(alwaysFilled(tree).map((f) => f.key)).toEqual(["job"]);
   });
 
-  it("follows the Manager's choices", () => {
-    const choices = suggestedChoices(TREE);
-    choices.fields.family = "keep_label_blank";
+  it("finds a nested field or section and says what its choice does", () => {
+    const choices = suggestedChoices(tree);
+    expect(elementOf(tree, choices, "title")).toEqual({
+      key: "title",
+      label: "Position title",
+      outcome: "blank",
+      kind: "field",
+    });
+    expect(elementOf(tree, choices, "career")).toMatchObject({
+      outcome: "hidden",
+      kind: "section",
+    });
+    choices.sections.career = "keep_heading_blank_row";
+    expect(elementOf(tree, choices, "career")?.outcome).toBe("blank");
+  });
+
+  it("has no outcome for a value that is always there, and nothing for an unknown key", () => {
+    const choices = suggestedChoices(tree);
+    expect(elementOf(tree, choices, "job")?.outcome).toBeNull();
+    expect(elementOf(tree, choices, "nope")).toBeNull();
+    expect(elementOf(tree, choices, null)).toBeNull();
+  });
+
+  it("counts the choices that differ from the suggestion", () => {
+    const choices = suggestedChoices(tree);
+    expect(changeCount(tree, choices)).toBe(0);
     choices.fields.name = "remove_line";
     choices.sections.career = "keep_heading_blank_row";
-
-    expect(whatWillBeRemoved(TREE, choices)).toEqual({
-      fields: ["Candidate name", "Company"],
-      sections: [],
-    });
+    expect(changeCount(tree, choices)).toBe(2);
   });
 });
 

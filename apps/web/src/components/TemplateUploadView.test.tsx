@@ -2,11 +2,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TemplateUploadView } from "./TemplateUploadView";
 
-function render(options: { busy?: boolean; error?: string } = {}) {
+function render(
+  options: { busy?: boolean; error?: string; fileName?: string } = {},
+) {
   return renderToStaticMarkup(
     <TemplateUploadView
       busy={options.busy ?? false}
+      fileName={options.fileName}
       error={options.error}
+      onFiles={() => {}}
       onSubmit={() => {}}
     />,
   );
@@ -39,6 +43,25 @@ describe("TemplateUploadView", () => {
     const html = render({ error: "<img src=x>" });
     expect(html).toContain("Something went wrong");
     expect(html).not.toContain("<img");
+  });
+
+  it("names the input and shows the chosen file in its own line", () => {
+    expect(render()).toContain('aria-label="Template file"');
+    expect(render()).toContain("No file chosen yet.");
+    const html = render({ fileName: "base.docx" });
+    expect(html).toContain("base.docx");
+    expect(html).not.toContain("No file chosen yet.");
+  });
+
+  it("is no longer required once a file is chosen, as a dropped file is not in the input", () => {
+    expect(render()).toContain("required");
+    expect(render({ fileName: "base.docx" })).not.toContain("required");
+  });
+
+  it("keeps the same room for the message with and without an error", () => {
+    const room = (html: string) => /style="min-height:[^"]*"/.exec(html)?.[0];
+    expect(room(render())).toBeDefined();
+    expect(room(render({ error: "TEMPLATE_REJECTED" }))).toBe(room(render()));
   });
 
   it("turns the form off and says so while uploading", () => {

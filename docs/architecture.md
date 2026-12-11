@@ -47,7 +47,7 @@ graph TB
    | `consultant_prompt` | Kept for the consultant to write                  |
    | `sample`            | Extra example rows, removed                       |
 
-3. **Validation (deterministic).** The map is checked against the real document. On errors the model gets the error list and one more try.
+3. **Validation (deterministic).** The map is checked against the real document. For example, the dates on a position line must be the position's own, not the company's. Code first repairs what it can decide alone: example text left behind a tab is replaced by the value, and the extra example rows of a list are dropped, so neither reaches a report. On errors the model gets the error list and one more try.
 
 The extraction schema is then derived from the map, so **a new label in a template becomes a new extracted field with no code change**.
 
@@ -77,7 +77,7 @@ A line with several slots is removed only when none is filled and at least one s
 
 ### Filling one paragraph
 
-Each slot is a range inside one run. Ranges are replaced right to left and the run keeps its formatting. Text is set through lxml, so CV content can never become markup. A removed line drops its paragraph, except where Word needs it (a section break or a table cell's last paragraph).
+Each slot is a range inside one run. Ranges are replaced right to left and the run keeps its formatting. Spaces or a tab at the edges of the replaced text stay, so a value is never glued to the one next to it. Text is set through lxml, so CV content can never become markup. A removed line drops its paragraph, except where Word needs it (a section break or a table cell's last paragraph).
 
 ### Groups
 
@@ -89,11 +89,23 @@ Only the body, headers and footers are rewritten. Every other part of the file i
 
 ### Sample values
 
-A Manager previews a template with obviously fake values generated from its schema.
+A Manager previews a template with obviously fake values generated from its schema. Every group gets two items, and the two positions of a company share out its time, so no date range is repeated.
+
+### Preview
+
+The review page draws the sample report in the browser, next to the list of fields and sections. For each one the Manager chooses what happens when a CV has no value for it, and sees the effect at once.
+
+- `POST /templates/{id}/preview.docx` renders the sample with the unsaved choices and, optionally, without a value for one element. It uses the real renderer, so the preview follows the same rules as a report. It saves nothing.
+- In a preview, and only there, the renderer adds an invisible bookmark named `el.<key>.<n>` at each value and section heading. The page uses them to highlight an element, and to know which one was clicked. A report never has them: a test pins the bytes of the default render.
+- The browser draws the Word file with `docx-preview`. This avoids running an office suite on the server, and gives HTML that can be highlighted. It is a close approximation of Word, not an exact one, so the file can still be downloaded.
 
 ## Template versions
 
-`analyzing → pending_review → confirmed`, or `failed` / `cancelled`. One confirmed version is active. A report made with another version is shown as outdated and can be generated again.
+`analyzing → pending_review → confirmed`, or `failed` / `cancelled`. One confirmed version is active. A report made with another version is shown as outdated and can be generated again, alone or with every other outdated report of its position.
+
+The worker analyses a template, so a Manager can leave the page meanwhile: the Templates page lists every unfinished template with its state.
+
+Any version that is not in use can be deleted, finished or not. Its file and what was read from it go. The row stays as `cancelled`, because reports point to it and its number must not be used again, so finished reports can still be downloaded. One conditional update does it, so a version put in use at the same moment is never deleted.
 
 ## Code layout
 

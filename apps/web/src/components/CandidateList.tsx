@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   deleteCandidate,
+  regenerateOutdated,
   regenerateReport,
   uploadUpdatedCv,
   type ActionResult,
@@ -15,14 +16,14 @@ import {
   isFinal,
   startPolling,
 } from "../lib/report-polling";
-import { CandidateTable } from "./CandidateTable";
+import { ALL_OUTDATED, CandidateTable } from "./CandidateTable";
 import { DeleteDialog } from "./DeleteDialog";
 
 /**
  * The candidate table, kept current: while any report is in progress it polls the statuses,
  * and it stops when all are final. A new list from the server (after an upload or an action)
- * replaces ours. It also runs the two candidate actions, one at a time. A Manager can also
- * delete a candidate, after a confirmation naming them.
+ * replaces ours. It also runs the two candidate actions and the update of every outdated
+ * report, one at a time. A Manager can also delete a candidate, after a confirmation naming them.
  */
 export function CandidateList({
   positionId,
@@ -36,7 +37,7 @@ export function CandidateList({
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<{
-    candidateId: string;
+    id: string;
     code: string | undefined;
   } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null); // asking about this candidate
@@ -58,11 +59,12 @@ export function CandidateList({
     );
   }, [inProgress, positionId]);
 
-  async function run(candidateId: string, action: () => Promise<ActionResult>) {
-    setBusyId(candidateId);
+  /** `id` is the candidate the action is for, or ALL_OUTDATED. */
+  async function run(id: string, action: () => Promise<ActionResult>) {
+    setBusyId(id);
     setError(null);
     const result = await action();
-    if (!result.ok) setError({ candidateId, code: result.code });
+    if (!result.ok) setError({ id, code: result.code });
     setBusyId(null);
     // Success or not, the server knows the truth: a new report to follow, or a report that
     // was already in progress.
@@ -91,7 +93,10 @@ export function CandidateList({
         actions={{
           busyId,
           error,
+          onDismissError: () => setError(null),
           onRegenerate: (id) => void run(id, () => regenerateReport(id)),
+          onRegenerateOutdated: () =>
+            void run(ALL_OUTDATED, () => regenerateOutdated(positionId)),
           onUploadCv: (id, file) =>
             void run(id, () => uploadUpdatedCv(id, file)),
           onDelete: canDelete

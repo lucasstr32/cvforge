@@ -1,53 +1,41 @@
-.drop {
+.section {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 1.5rem 1rem;
-  border: 2px dashed var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  text-align: center;
+  gap: var(--space-2);
 }
 
-.dragging {
-  border-style: solid;
-  border-color: var(--brand);
-  font-weight: 600;
-}
-
-.choose {
-  padding: 0.4rem 0.9rem;
-  border-radius: 6px;
-  background: var(--secondary);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.choose:hover {
-  background: var(--secondary-hover);
-}
-
-/* The real input stays in the page for keyboard and screen reader users. */
-.choose:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-}
-
+/* A fixed height that scrolls inside, so a long batch never pushes the page down. */
 .results {
-  margin: 0.75rem 0 0;
-  padding: 0;
+  height: 8rem;
+  padding: var(--space-2) var(--space-4);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  font-size: var(--text-small);
+}
+
+.results > p {
+  padding-block: var(--space-1);
+}
+
+.results ul {
   list-style: none;
 }
 
-.state {
-  color: var(--muted);
+/* The name, then the state on the right; the reason takes a line of its own. */
+.results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+
+.results li + li {
+  border-top: 1px solid var(--border);
+}
+
+.reason {
+  grid-column: 1 / -1;
 }

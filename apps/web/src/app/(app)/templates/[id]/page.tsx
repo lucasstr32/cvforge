@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { TemplateReviewPanel } from "@/components/TemplateReviewPanel";
@@ -26,12 +25,6 @@ async function ReviewForManagers({
   if (!UUID.test(id)) notFound();
   return (
     <main>
-      <p>
-        <Link href="/templates" className="buttonLink">
-          ← Templates
-        </Link>
-      </p>
-      <h1>Review the new template</h1>
       <TemplateReviewPanel id={id} />
     </main>
   );

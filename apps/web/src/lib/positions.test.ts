@@ -11,7 +11,6 @@ vi.mock("next/navigation", () => ({
 
 import {
   createPosition,
-  errorMessage,
   getPosition,
   listPositions,
   type FetchApi,
@@ -20,22 +19,6 @@ import {
 function respond(status: number, body: unknown): FetchApi {
   return vi.fn(async () => Response.json(body, { status }));
 }
-
-describe("errorMessage", () => {
-  it("explains an invalid input in the user's terms", () => {
-    expect(errorMessage("INVALID_INPUT")).toMatch(/job title.*hiring company/i);
-    expect(errorMessage("INVALID_INPUT")).toContain("200");
-  });
-
-  it.each([undefined, "", "SOMETHING_NEW", "<script>", "NOT_FOUND"])(
-    "gives one generic message for %j",
-    (code) => {
-      expect(errorMessage(code)).toBe(
-        "Something went wrong. Please try again.",
-      );
-    },
-  );
-});
 
 describe("listPositions", () => {
   it("returns the positions from the API", async () => {

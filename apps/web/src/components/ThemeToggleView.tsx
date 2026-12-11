@@ -10,6 +10,7 @@ export function ThemeToggleView({ onToggle }: { onToggle: () => void }) {
       type="button"
       className={styles.toggle}
       aria-label="Switch between light and dark theme"
+      title="Switch between light and dark theme"
       onClick={onToggle}
     >
       <span data-icon="sun" className={styles.sun} aria-hidden="true">
