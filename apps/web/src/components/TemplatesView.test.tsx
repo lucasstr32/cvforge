@@ -16,10 +16,9 @@ describe("TemplatesView", () => {
     expect(html).toContain("VERSIONS-SLOT");
   });
 
-  it("puts the upload first, so it is on the left, and on top when narrow", () => {
+  it("puts the upload above the versions", () => {
     expect(html.indexOf("UPLOAD-SLOT")).toBeLessThan(
       html.indexOf("VERSIONS-SLOT"),
     );
-    expect(html).toContain('class="_columns_');
   });
 });

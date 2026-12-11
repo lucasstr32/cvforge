@@ -1,0 +1,172 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.head p,
+.changes {
+  font-size: var(--text-small);
+}
+
+.changes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.changes button {
+  min-height: 1.75rem;
+  font-size: var(--text-small);
+}
+
+.warnings {
+  margin: 0 var(--space-4) var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: var(--text-small);
+}
+
+.warnings h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.warnings ul {
+  padding-left: var(--space-6);
+}
+
+.group {
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.groupTitle,
+.group summary {
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.group summary {
+  cursor: pointer;
+}
+
+/* One height for every row, so marking one as changed moves nothing. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 2.75rem;
+  padding-right: var(--space-2);
+  border-radius: var(--radius);
+}
+
+.row:hover {
+  background: var(--surface-hover);
+}
+
+.row[data-selected] {
+  background: var(--brand-soft);
+}
+
+.element {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-1);
+  background: transparent;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.element:hover:not(:disabled) {
+  background: transparent;
+}
+
+.strong {
+  font-weight: 650;
+}
+
+.note {
+  color: var(--on-brand-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Two options side by side. They are real radio buttons: arrows and screen readers work. */
+.choice {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--secondary);
+}
+
+.choice label {
+  position: relative;
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.choice span {
+  display: block;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.choice input:checked + span {
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--input-border);
+}
+
+.choice input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.choice:disabled {
+  opacity: 0.55;
+}
+
+.hiddenText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

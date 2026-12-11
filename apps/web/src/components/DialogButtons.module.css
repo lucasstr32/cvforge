@@ -1,0 +1,19 @@
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* An unseen copy of the idle words holds the width, so nothing moves while it works. */
+.action {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.action::after {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content: attr(data-label);
+}

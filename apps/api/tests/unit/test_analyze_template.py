@@ -6,9 +6,11 @@ from typing import Any
 import pytest
 from fakes import FakeStore, InMemoryBlobStore
 
+from reports_app.auth.models import CurrentUser, Role
 from reports_app.domain.entities import Job, TemplateVersion
 from reports_app.jobs.handlers import Fatal, Retryable, WorkerContext
 from reports_app.jobs.handlers.analyze_template import AnalyzeTemplateHandler
+from reports_app.services.templates import TemplateService
 from reports_core.llm.errors import LlmError
 from reports_core.llm.limits import CallLimits
 from reports_core.llm.replay import ReplayLlmClient
@@ -18,6 +20,7 @@ from reports_core.template.analyzer import AnalysisBudget
 
 FIXTURES = Path(__file__).resolve().parents[3].parent / "fixtures" / "synthetic"
 CTX = WorkerContext(worker_id="w1")
+MANAGER = CurrentUser("oid-m", "m@example.test", "Manager One", frozenset({Role.MANAGER}))
 
 
 class BusyGateway:
@@ -40,7 +43,10 @@ class Case:
             kind="analyze_template",
             subject_id=self.version.id,
             idempotency_key=f"analyze_template:{self.version.id}",
+            state="running",
+            locked_by=CTX.worker_id,  # this worker holds the lease
         )
+        self.store.jobs[self.job.id] = self.job
         self.handler = AnalyzeTemplateHandler(
             self.store.new_uow,
             self.blobs,
@@ -195,3 +201,91 @@ def test_the_budget_and_the_reviewer_reach_the_analysis(monkeypatch: pytest.Monk
 
     assert seen["budget"] is budget
     assert seen["reviewer"] is reviewer
+
+
+# Stopping an analysis.
+
+
+def _stop(case: Case) -> None:
+    TemplateService(case.store.new_uow, case.blobs).stop(case.version.id, MANAGER)
+
+
+def _retry(case: Case) -> Job:
+    """Starts again after a stop: the version is analyzing with a new job, which a second
+    worker holds."""
+    TemplateService(case.store.new_uow, case.blobs).retry(case.version.id, MANAGER)
+    [new] = [j for j in case.store.jobs.values() if j.state == "pending"]
+    new.state, new.locked_by = "running", "w2"
+    return new
+
+
+class StoppedDuringCall:
+    """Answers like the recorded model, and runs `during` while the call is in progress."""
+
+    def __init__(self, during: Any) -> None:
+        self.during = during
+        self.replay = ReplayLlmClient(FIXTURES / "cassettes")
+
+    def structured(self, **kwargs: Any) -> LlmResult:
+        result = self.replay.structured(**kwargs)
+        self.during()
+        return result
+
+
+def test_an_analysis_stopped_during_the_model_call_saves_no_result() -> None:
+    case = Case()
+    case.handler._gateway = StoppedDuringCall(lambda: _stop(case))  # type: ignore[attr-defined]
+
+    case.handler.handle(case.job, CTX)  # no error
+
+    version = case.saved()
+    assert (version.status, version.note) == ("failed", "STOPPED")
+    assert version.template_map is None and version.extraction_schema is None
+    assert version.analysis_warnings is None
+
+
+def test_a_stop_then_a_new_start_while_the_old_run_is_still_in_its_call() -> None:
+    case = Case()
+    new_run: dict[str, Job] = {}
+
+    def stop_and_start_again() -> None:
+        _stop(case)
+        new_run["job"] = _retry(case)
+
+    case.handler._gateway = StoppedDuringCall(stop_and_start_again)  # type: ignore[attr-defined]
+
+    case.handler.handle(case.job, CTX)  # the old run's call returns: its result is dropped
+
+    version = case.saved()
+    assert version.status == "analyzing"  # the old run did not finish the new run
+    assert version.template_map is None
+
+    # Only the new run can save a result.
+    new_handler = AnalyzeTemplateHandler(
+        case.store.new_uow, case.blobs, ReplayLlmClient(FIXTURES / "cassettes")
+    )
+    new_handler.handle(new_run["job"], WorkerContext(worker_id="w2"))
+    assert case.saved().status == "pending_review"
+    assert case.saved().template_map is not None
+
+
+def test_a_stop_then_a_new_start_means_the_old_run_cannot_fail_the_new_one() -> None:
+    case = Case()
+    _stop(case)
+    _retry(case)
+
+    # The old run ends in an error: its give_up needs the lease, so the worker never calls it.
+    # What the handler itself offers is a compare-and-set from analyzing, which the new run's
+    # version still passes, so the guard is the lease (see the worker tests).
+    with case.store.new_uow() as uow:
+        assert uow.jobs.lock_held(case.job.id, CTX.worker_id) is False
+
+
+def test_a_run_that_lost_its_lease_to_another_worker_saves_nothing() -> None:
+    case = Case()
+    case.store.jobs[case.job.id].locked_by = "w2"  # reclaimed after this worker stalled
+
+    case.handler.handle(case.job, CTX)
+
+    assert case.saved().status == "analyzing"
+    assert case.saved().template_map is None

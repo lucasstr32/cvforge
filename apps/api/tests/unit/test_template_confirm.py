@@ -1,4 +1,4 @@
-"""POST /templates/{id}/confirm and /cancel, with in-memory rows and blobs."""
+"""POST /templates/{id}/confirm and DELETE /templates/{id}, with in-memory rows and blobs."""
 
 from pathlib import Path
 from typing import Any
@@ -57,8 +57,8 @@ class Case:
     def confirm(self, version: TemplateVersion, body: dict[str, Any] | None = None) -> Any:
         return self.client.post(f"/templates/{version.id}/confirm", json=body)
 
-    def cancel(self, version: TemplateVersion) -> Any:
-        return self.client.post(f"/templates/{version.id}/cancel")
+    def delete(self, version: TemplateVersion) -> Any:
+        return self.client.delete(f"/templates/{version.id}")
 
     def active(self) -> list[TemplateVersion]:
         return [v for v in self.db.template_versions.values() if v.is_active]
@@ -185,7 +185,7 @@ def lose_the_race(monkeypatch: pytest.MonkeyPatch, case: Case, winner_status: st
     monkeypatch.setattr(FakeTemplateVersions, "transition", transition)
 
 
-def test_confirm_that_loses_a_race_with_a_cancel_is_409_and_changes_nothing(
+def test_confirm_that_loses_a_race_with_a_delete_is_409_and_changes_nothing(
     case: Case, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     version = case.add()
@@ -199,71 +199,89 @@ def test_confirm_that_loses_a_race_with_a_cancel_is_409_and_changes_nothing(
     assert not case.db.audit_events
 
 
-@pytest.mark.parametrize("winner", ["confirmed", "cancelled"])
-def test_cancel_that_loses_a_race_is_409_and_keeps_the_file(
-    case: Case, monkeypatch: pytest.MonkeyPatch, winner: str
+@pytest.mark.parametrize(
+    ("status", "number"),
+    [("analyzing", None), ("failed", None), ("pending_review", None), ("confirmed", 3)],
+)
+def test_a_version_not_in_use_is_deleted_with_its_file_and_content_and_audited(
+    case: Case, status: str, number: int | None
 ) -> None:
-    version = case.add()
-    lose_the_race(monkeypatch, case, winner)
+    current = case.add(status="confirmed", number=4, is_active=True)
+    version = case.add(status=status, number=number)
 
-    response = case.cancel(version)
+    response = case.delete(version)
+
+    assert (response.status_code, response.content) == (204, b"")
+    assert version.status == "cancelled"
+    assert (version.template_map, version.extraction_schema) == (None, None)
+    assert version.number == number  # kept, so the number is never used again
+    assert list(case.blobs.blobs) == [current.blob_key]
+    [event] = case.db.audit_events
+    assert (event.action, event.entity_id, event.actor_oid) == (
+        "template.delete",
+        version.id,
+        "oid-m",
+    )
+    assert event.details == {"number": number or 0}
+
+
+def test_the_version_in_use_cannot_be_deleted(case: Case) -> None:
+    version = case.add(status="confirmed", number=1, is_active=True)
+
+    response = case.delete(version)
 
     assert response.status_code == 409
     assert response.json()["code"] == "INVALID_STATE"
-    assert version.status == winner
+    assert (version.status, version.is_active) == ("confirmed", True)
+    assert version.template_map is not None
     assert case.blobs.blobs
     assert not case.db.audit_events
 
 
-def test_cancel_marks_the_version_cancelled_deletes_the_file_and_is_audited(case: Case) -> None:
+def test_a_delete_that_loses_a_race_with_a_confirm_is_409_and_keeps_the_file(
+    case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
     version = case.add()
+    real = FakeTemplateVersions.discard
 
-    response = case.cancel(version)
+    def discard(self: FakeTemplateVersions, id: UUID) -> bool:
+        version.status, version.is_active = "confirmed", True
+        return real(self, id)
 
-    assert response.status_code == 200
-    assert response.json()["id"] == str(version.id)
-    assert response.json()["status"] == "cancelled"
-    assert (version.status, version.is_active) == ("cancelled", False)
-    assert not case.blobs.blobs
-    [event] = case.db.audit_events
-    assert (event.action, event.entity_id) == ("template.cancel", version.id)
+    monkeypatch.setattr(FakeTemplateVersions, "discard", discard)
 
-
-@pytest.mark.parametrize("status", ["analyzing", "failed"])
-def test_an_unfinished_version_can_be_cancelled(case: Case, status: str) -> None:
-    version = case.add(status=status)
-
-    assert case.cancel(version).status_code == 200
-    assert version.status == "cancelled"
-
-
-@pytest.mark.parametrize("status", ["confirmed", "cancelled"])
-def test_a_confirmed_or_cancelled_version_cannot_be_cancelled(case: Case, status: str) -> None:
-    version = case.add(status=status)
-
-    response = case.cancel(version)
+    response = case.delete(version)
 
     assert response.status_code == 409
-    assert version.status == status
-    assert case.blobs.blobs  # the file is kept
+    assert (version.status, version.is_active) == ("confirmed", True)
+    assert case.blobs.blobs
+    assert not case.db.audit_events
+
+
+def test_a_deleted_version_is_gone_for_a_second_delete(case: Case) -> None:
+    version = case.add()
+    case.delete(version)
+
+    assert case.delete(version).status_code == 404
+    assert len(case.db.audit_events) == 1
 
 
 def test_a_failed_save_leaves_the_file_in_place(case: Case) -> None:
     version = case.add()
     case.db.fail_commit = True
 
-    response = case.cancel(version)
-
-    assert response.status_code == 500
+    assert case.delete(version).status_code == 500
 
     assert case.blobs.blobs
 
 
-@pytest.mark.parametrize("action", ["confirm", "cancel"])
-def test_an_unknown_version_is_404_and_a_consultant_is_403(case: Case, action: str) -> None:
-    assert case.client.post(f"/templates/{uuid4()}/{action}").status_code == 404
+@pytest.mark.parametrize(("method", "path"), [("POST", "/confirm"), ("DELETE", "")])
+def test_an_unknown_version_is_404_and_a_consultant_is_403(
+    case: Case, method: str, path: str
+) -> None:
+    assert case.client.request(method, f"/templates/{uuid4()}{path}").status_code == 404
 
     version = case.add()
     case.client.headers["Authorization"] = "Bearer consultant"
-    assert case.client.post(f"/templates/{version.id}/{action}").status_code == 403
+    assert case.client.request(method, f"/templates/{version.id}{path}").status_code == 403
     assert version.status == "pending_review"

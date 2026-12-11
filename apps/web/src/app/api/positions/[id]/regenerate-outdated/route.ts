@@ -1,17 +1,15 @@
-/** Cancels a template that is not in use. */
+/** Asks the API to generate again every outdated report of a position. */
 import type { NextRequest } from "next/server";
 import { forwardJsonForId } from "../../../../../lib/api-proxy";
 
 export async function POST(
   _request: NextRequest,
-  ctx: RouteContext<"/api/templates/[id]/cancel">,
+  ctx: RouteContext<"/api/positions/[id]/regenerate-outdated">,
 ) {
   const { id } = await ctx.params;
   return forwardJsonForId(
     id,
-    (templateId) => `/templates/${templateId}/cancel`,
-    {
-      method: "POST",
-    },
+    (positionId) => `/positions/${positionId}/regenerate-outdated`,
+    { method: "POST" },
   );
 }

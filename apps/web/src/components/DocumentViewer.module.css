@@ -1,0 +1,65 @@
+.viewer {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.scroller {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--secondary);
+}
+
+.scroller:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.paper {
+  transition: opacity 120ms;
+}
+
+.paper[data-dimmed] {
+  opacity: 0.55;
+}
+
+/* A blank sheet while the first drawing loads. White in both themes, because it is paper. */
+.skeleton {
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  background:
+    linear-gradient(#ececf1, #ececf1) 12% 8% / 45% 1.5rem no-repeat,
+    repeating-linear-gradient(#fff 0 1.25rem, #f1f1f5 1.25rem 1.75rem) 50% 60% /
+      76% 70% no-repeat,
+    #fff;
+}
+
+/* Over the document, so it takes no room. */
+.loading {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  font-size: var(--text-small);
+}
+
+.loading > * {
+  padding: var(--space-2) var(--space-3);
+}
+
+.failed {
+  padding: var(--space-8) var(--space-4);
+  color: var(--danger);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper {
+    transition: none;
+  }
+}

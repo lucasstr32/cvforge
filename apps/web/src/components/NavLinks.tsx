@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Icon, type IconName } from "./ui/Icon";
 
-type NavLinksProps = { links: { href: string; label: string }[] };
+export type NavLink = { href: string; label: string; icon: IconName };
 
-/** The bar's links. The one for the section being viewed is marked, to the eye and to screen readers. */
-export function NavLinks({ links }: NavLinksProps) {
+/** The main links. The one for the section being viewed is marked, to the eye and to screen readers. */
+export function NavLinks({ links }: { links: NavLink[] }) {
   const pathname = usePathname();
   return (
     <>
-      {links.map(({ href, label }) => {
+      {links.map(({ href, label, icon }) => {
         const current = pathname === href || pathname?.startsWith(`${href}/`);
         return (
           <Link
@@ -18,6 +19,7 @@ export function NavLinks({ links }: NavLinksProps) {
             href={href}
             aria-current={current ? "page" : undefined}
           >
+            <Icon name={icon} />
             {label}
           </Link>
         );

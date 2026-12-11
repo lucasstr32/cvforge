@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { PublicShell } from "./PublicShell";
 import styles from "./SignInView.module.css";
+import { Field, MessageLine } from "./ui/Field";
 
 type FormAction = (formData: FormData) => Promise<void>;
 
@@ -24,47 +26,55 @@ export function SignInView({
 }: SignInViewProps) {
   if (mode === "dev") {
     return (
-      <main className={styles.page}>
-        <p className={styles.product}>CVForge</p>
+      <PublicShell>
         <h1>Dev sign-in</h1>
-        <p>Local use only. Pick a role to try the app without a password.</p>
-        <form action={signInAsDev} className={styles.row}>
-          <button type="submit" name="role" value="Consultant">
+        <p className="muted">
+          Local use only. Pick a role to try the app without a password.
+        </p>
+        <form action={signInAsDev}>
+          <button
+            type="submit"
+            name="role"
+            value="Consultant"
+            className={styles.secondary}
+          >
             Sign in as Consultant
           </button>
           <button type="submit" name="role" value="Manager">
             Sign in as Manager
           </button>
         </form>
-      </main>
+      </PublicShell>
     );
   }
   return (
-    <main className={styles.page}>
-      <p className={styles.product}>CVForge</p>
+    <PublicShell>
       <h1>Sign in</h1>
-      {failure && (
-        <p role="alert" className={styles.error}>
-          {MESSAGES[failure]}
-        </p>
-      )}
-      <form action={signInWithPassword} className={styles.column}>
-        <label>
-          Email
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
+      <form action={signInWithPassword}>
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          required
+          lines={0}
+        />
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          lines={0}
+        />
+        {/* The room for a refusal is always there, so the button never moves. */}
+        <MessageLine
+          error={failure ? MESSAGES[failure] : undefined}
+          lines={2}
+        />
         <button type="submit">Sign in</button>
       </form>
       <Link href="/forgot-password">Forgot password?</Link>
-    </main>
+    </PublicShell>
   );
 }

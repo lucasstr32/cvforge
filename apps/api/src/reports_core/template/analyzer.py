@@ -22,6 +22,8 @@ from reports_core.template.schema import clean_text, derive_schema
 from reports_core.template.template_map import TemplateMap
 from reports_core.template.validate import (
     MapError,
+    fit_after_tab_slots,
+    fit_repeated_rows,
     fit_sort_by,
     fit_spans,
     parse_map,
@@ -148,8 +150,8 @@ class _Calls:
         kind: str,
         round_no: int,
     ) -> _Answer:
-        """One call, then step 3, validate: parse the answer, repair the spans and sort fields,
-        and check the map against the outline.
+        """One call, then step 3, validate: parse the answer, repair what code can decide
+        (the `fit_` functions), and check the map against the outline.
 
         An answer with no readable map (the gateway's INVALID_OUTPUT, or a parse failure) comes
         back with template_map None. Other gateway errors propagate.
@@ -184,6 +186,8 @@ class _Calls:
             outcome = "invalid_output"
         else:
             template_map = fit_sort_by(fit_spans(template_map, self.outline))
+            template_map = fit_after_tab_slots(template_map, self.outline)
+            template_map = fit_repeated_rows(template_map, self.outline)
             errors = validate_map(template_map, self.outline)
             outcome = "invalid" if errors else "valid"
         logger.info(

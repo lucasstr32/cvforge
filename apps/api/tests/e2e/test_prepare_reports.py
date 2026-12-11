@@ -12,6 +12,7 @@ from pathlib import Path
 
 import checks
 import pytest
+from browser_log import watch
 from docx import Document
 from playwright.sync_api import Page, expect, sync_playwright
 
@@ -28,7 +29,7 @@ READY_TIMEOUT_MS = 120_000  # the worker handles the three reports one after the
 def page() -> Page:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        context = browser.new_context(accept_downloads=True)
+        context = watch(browser.new_context(accept_downloads=True))
         yield context.new_page()
         browser.close()
 
@@ -51,7 +52,7 @@ def test_three_cvs_become_three_downloadable_reports(
 
     page.locator('input[type="file"]').set_input_files([str(CVS / f"{n}.pdf") for n in CV_NAMES])
 
-    ready = page.get_by_role("cell", name="Ready", exact=True)
+    ready = page.get_by_role("table").get_by_text("Ready", exact=True)
     expect(ready).to_have_count(3, timeout=READY_TIMEOUT_MS)
 
     links = page.get_by_role("link", name=re.compile(r"^Download report for "))

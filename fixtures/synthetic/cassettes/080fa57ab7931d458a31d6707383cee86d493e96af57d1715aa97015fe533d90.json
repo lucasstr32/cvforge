@@ -1,63 +1,63 @@
 {
   "data": {
     "availability": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "birth_year": {
       "end": null,
       "ongoing": false,
       "start": null,
-      "status": "not_applicable"
+      "status": "not_in_cv"
     },
     "board_roles": [],
     "candidate_count": 0,
     "candidate_name": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "career": [],
     "certifications": [],
     "current_employer": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "current_role": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "driving_licence": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "education": [],
     "education_level": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "family_status": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "is_cv": false,
     "languages": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "notice_period": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     },
     "publications": [],
     "residence": {
-      "status": "not_applicable",
+      "status": "not_in_cv",
       "value": null
     }
   },
-  "request_id": "resp_0a449adec3477e38016af875b5fc108195a895875ce7ecce10",
+  "request_id": "IGgca_-2Iemw6dkP0ZD4iA8",
   "usage": {
-    "input_tokens": 1273,
-    "output_tokens": 209,
-    "total_tokens": 1482
+    "input_tokens": 860,
+    "output_tokens": 395,
+    "total_tokens": 1255
   }
 }

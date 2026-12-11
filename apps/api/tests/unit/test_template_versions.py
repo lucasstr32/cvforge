@@ -3,14 +3,14 @@ rows and blobs."""
 
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
-from fakes import FakeStore, InMemoryBlobStore, make_app
+from fakes import FakeStore, FakeTemplateVersions, InMemoryBlobStore, make_app
 from fastapi.testclient import TestClient
 
 from reports_app.auth.models import CurrentUser, Role
-from reports_app.domain.entities import TemplateVersion
+from reports_app.domain.entities import TemplateVersion, User
 from reports_app.errors import unauthenticated
 
 CONSULTANT = CurrentUser("oid-c", "c@example.test", "Consultant One", frozenset({Role.CONSULTANT}))
@@ -51,9 +51,8 @@ def case() -> Case:
 
 def test_the_list_has_the_confirmed_versions_newest_first(case: Case) -> None:
     at = datetime(2026, 1, 2, tzinfo=UTC)
-    v1 = case.add(number=1, note=None, confirmed_by="oid-a", confirmed_at=at, created_at=at)
-    v2 = case.add(number=2, is_active=True, confirmed_by="oid-b", confirmed_at=at, created_at=at)
-    case.add(status="pending_review")
+    v1 = case.add(number=1, note=None, confirmed_by="oid-m", confirmed_at=at, created_at=at)
+    v2 = case.add(number=2, is_active=True, confirmed_by="oid-m", confirmed_at=at, created_at=at)
     case.add(status="cancelled")
 
     response = case.client.get("/templates")
@@ -66,18 +65,53 @@ def test_the_list_has_the_confirmed_versions_newest_first(case: Case) -> None:
     assert response.json()[1] == {
         "id": str(v1.id),
         "number": 1,
+        "name": None,
+        "description": None,
         "status": "confirmed",
         "note": None,
-        "uploaded_by": "oid-u",
+        "uploaded_by": None,  # this account does not exist
         "uploaded_at": "2026-01-02T00:00:00Z",
-        "confirmed_by": "oid-a",
+        "confirmed_by": "m@example.test",
         "confirmed_at": "2026-01-02T00:00:00Z",
         "in_use": False,
     }
 
 
-def test_the_list_is_empty_when_nothing_is_confirmed(case: Case) -> None:
-    case.add(status="pending_review")
+def test_the_list_starts_with_the_unfinished_versions_newest_first(case: Case) -> None:
+    def day(number: int) -> datetime:
+        return datetime(2026, 1, number, tzinfo=UTC)
+
+    confirmed = case.add(number=1, is_active=True, created_at=day(1))
+    failed = case.add(status="failed", note="AI_UNAVAILABLE", created_at=day(2))
+    review = case.add(status="pending_review", created_at=day(3))
+    analyzing = case.add(status="analyzing", created_at=day(4))
+    case.add(status="cancelled", created_at=day(5))
+
+    listed = case.client.get("/templates").json()
+
+    assert [(v["id"], v["status"], v["note"]) for v in listed] == [
+        (str(analyzing.id), "analyzing", None),
+        (str(review.id), "pending_review", None),
+        (str(failed.id), "failed", "AI_UNAVAILABLE"),
+        (str(confirmed.id), "confirmed", None),
+    ]
+
+
+def test_the_list_says_who_uploaded_and_confirmed_by_email(case: Case) -> None:
+    uploader = User(email="uploader@example.test", role="Manager")
+    case.db.users[uploader.id] = uploader
+    version = case.add(number=1, confirmed_by="oid-m")
+    version.uploaded_by = str(uploader.id)
+
+    [listed] = case.client.get("/templates").json()
+
+    assert listed["uploaded_by"] == "uploader@example.test"
+    assert listed["confirmed_by"] == MANAGER.email
+    assert str(uploader.id) not in str(listed)
+
+
+def test_the_list_is_empty_when_every_template_was_deleted(case: Case) -> None:
+    case.add(status="cancelled")
 
     assert case.client.get("/templates").json() == []
 
@@ -126,6 +160,27 @@ def test_a_version_that_is_not_confirmed_cannot_be_activated(case: Case, status:
     assert response.status_code == 409
     assert response.json()["code"] == "INVALID_STATE"
     assert (current.is_active, version.is_active) == (True, False)
+    assert not case.db.audit_events
+
+
+def test_a_version_deleted_meanwhile_is_not_put_back_in_use(
+    case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    current = case.add(number=2, is_active=True)
+    version = case.add(number=1)
+    real = FakeTemplateVersions.transition
+
+    def transition(self: FakeTemplateVersions, id: UUID, *args: Any, **values: Any) -> bool:
+        version.status = "cancelled"  # another Manager's delete was saved first
+        return real(self, id, *args, **values)
+
+    monkeypatch.setattr(FakeTemplateVersions, "transition", transition)
+
+    response = case.client.post(f"/templates/{version.id}/activate")
+
+    assert response.status_code == 409
+    assert (current.is_active, version.is_active) == (True, False)
+    assert version.status == "cancelled"
     assert not case.db.audit_events
 
 

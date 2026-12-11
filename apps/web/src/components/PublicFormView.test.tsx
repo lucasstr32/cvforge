@@ -12,6 +12,11 @@ const fields: PublicField[] = [
   },
 ];
 
+/** The room of the form's message is the last one: the fields come before it. */
+function room(html: string) {
+  return [...html.matchAll(/style="min-height:[^"]*"/g)].at(-1)?.[0];
+}
+
 function render(props: Partial<Parameters<typeof PublicFormView>[0]> = {}) {
   return renderToStaticMarkup(
     <PublicFormView
@@ -53,5 +58,20 @@ describe("PublicFormView", () => {
 
   it("shows the product name above the title", () => {
     expect(render()).toContain("CVForge");
+  });
+
+  it("keeps the same room for the error with and without one", () => {
+    expect(room(render())).toBeDefined();
+    expect(room(render({ error: "Nope." }))).toBe(room(render()));
+  });
+
+  it("keeps more room when the form says it has a longer message", () => {
+    const rem = (lines: number) =>
+      parseFloat(room(render({ errorLines: lines }))!.split(":")[1]);
+    expect(rem(4)).toBeGreaterThan(rem(2));
+  });
+
+  it("has one main", () => {
+    expect(render().match(/<main/g)).toHaveLength(1);
   });
 });

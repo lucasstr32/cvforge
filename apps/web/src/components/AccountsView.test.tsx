@@ -49,6 +49,7 @@ function render(props: Partial<Parameters<typeof AccountsView>[0]> = {}) {
       onInvite={() => {}}
       onAsk={() => {}}
       onConfirm={() => {}}
+      onDismissNotice={() => {}}
       {...props}
     />,
   );
@@ -63,7 +64,7 @@ describe("AccountsView", () => {
       "Active",
       "Blocked",
       "Invited",
-      "2026-11-02",
+      "2 Nov 2026",
     ])
       expect(html).toContain(text);
   });
@@ -86,12 +87,31 @@ describe("AccountsView", () => {
       ).toHaveLength(9);
   });
 
+  it("gives the row buttons spoken names that are sentences", () => {
+    const html = render();
+    expect(html).toContain('aria-label="Block ana@example.test"');
+    expect(html).toContain('aria-label="Make ana@example.test a Manager"');
+    expect(html).toMatch(/aria-label="Unblock [^"]+"/);
+  });
+
   it("offers Make Manager on a Consultant and Make Consultant on a Manager", () => {
     const html = render({ ownEmail: "someone@example.test" });
     expect(html.match(/>Make Manager</g)).toHaveLength(3);
     expect(html.match(/>Make Consultant</g)).toHaveLength(1); // me
-    expect(html.match(/>Delete</g)).toHaveLength(4);
+    for (const name of ["me", "ana", "bo", "cy"])
+      expect(html).toContain(`aria-label="Delete ${name}@example.test"`);
     expect(html).toContain(">Actions<");
+  });
+
+  it("keeps Delete apart from the other actions of each row", () => {
+    const html = render({ ownEmail: "someone@example.test" });
+
+    for (const name of ["me", "ana", "bo", "cy"])
+      expect(html).toMatch(
+        new RegExp(
+          `<span class="[^"]*apart[^"]*"><span[^>]*>\\s*<button[^>]*aria-label="Delete ${name}@example.test"`,
+        ),
+      );
   });
 
   it("has an invite form with an email and a role choice", () => {

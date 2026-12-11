@@ -64,6 +64,27 @@ MISSING_OPTIONAL = page("""
 <p>Position: Analytics Lead<br>2021 - 2023<br>Managed a team of three analysts.</p></div>
 """)
 
+SPANISH = page("""
+<h1>Pat Ejemplo</h1>
+<p>Residencia: Villa Ficticia, Norlandia<br>Año de nacimiento: 1986<br>
+Idiomas: Español (nativo), Inglés (avanzado)</p>
+<h2>Perfil</h2>
+<p>Gerente de operaciones con doce años de experiencia en empresas de distribución.</p>
+<h2>Educación</h2>
+<ul><li>2009, Licenciatura en Administración de Empresas, Universidad de Norlandia</li></ul>
+<h2>Trayectoria profesional</h2>
+<h3>Distribuidora Ficticia, Villa Ficticia</h3>
+<p>Puesto: Gerente de Operaciones<br>2018 - actualidad<br>
+Dirigió un equipo de veinte personas en tres almacenes.
+Redujo los tiempos de entrega en un 15 %.
+Implantó un nuevo sistema de control de inventario.</p>
+<h3>Comercial Imaginaria, Ciudad Capital</h3>
+<p>Puesto: Coordinadora de Logística<br>2010 - 2018<br>
+Coordinó el transporte de mercancías hacia diez ciudades.
+Negoció contratos con proveedores locales.
+Capacitó a nuevos empleados del área.</p>
+""")
+
 NOT_A_CV = page("""
 <h1>Pasta al Pomodoro</h1>
 <p>Serves four. Cook 400 g of spaghetti in salted water.</p>
@@ -117,6 +138,7 @@ def main() -> None:
             "multi-position": multi,
             "missing-optional": render(browser, MISSING_OPTIONAL),
             "scanned": scan(render(browser, MULTI_POSITION)),
+            "spanish": render(browser, SPANISH),
             "not-a-cv": render(browser, NOT_A_CV),
             "injection": render(browser, INJECTION),
             "encrypted": encrypt(render(browser, MISSING_OPTIONAL)),

@@ -7,7 +7,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-A full-stack AI document automation platform for recruitment teams. A Manager uploads any `.docx` report template; the system works out where the data goes. Consultants upload PDF CVs and download finished reports that look exactly like the template.
+A full-stack AI document automation platform for recruitment teams. A Manager uploads any `.docx` report template; the system works out where the data goes. Consultants upload PDF CVs and download finished reports that look exactly like the template. A CV in another language comes out in English, with names kept as written.
 
 ## What makes it interesting
 
@@ -68,7 +68,7 @@ Needs Docker with Compose v2, Node 22, Python 3.12+ and `uv`.
    Keep `LLM_TPM_BUDGET` under the model's tokens-per-minute limit. `LLM_MAX_OUTPUT_TOKENS` is optional and overrides the output limit of each call; Gemini needs more output tokens than the Azure defaults allow for a template map, so set it to about `8192` with Gemini. `GEMINI_REVIEW_MODEL` (optional) names a second model that reviews each template map; `TEMPLATE_ANALYSIS_MAX_CALLS` (default 10) caps the calls of one analysis.
 
 3. `scripts/run-local.sh`, then open <http://localhost:3000/setup> with your setup code. Emails are written to a local folder printed at startup.
-4. Upload `fixtures/synthetic/templates/base.docx`, confirm it, create a position and upload a CV from `fixtures/synthetic/cvs/`.
+4. Upload `fixtures/synthetic/templates/base.docx`, check the sample report drawn in the page, confirm it, create a position and upload a CV from `fixtures/synthetic/cvs/`.
 
 ## Quality
 

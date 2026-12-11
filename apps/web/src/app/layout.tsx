@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { THEME_SCRIPT } from "../lib/theme";
+import "@fontsource-variable/inter";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CVForge",
+  title: { default: "CVForge", template: "%s · CVForge" },
   description: "Generate candidate reports from CVs.",
 };
 

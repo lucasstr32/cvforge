@@ -40,6 +40,8 @@ class ErrorCode(StrEnum):
     REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
     STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE"
     INTERNAL = "INTERNAL"
+    # Stopped by a user: stored on the report or template version, never sent as an error
+    STOPPED = "STOPPED"
     # Accounts
     INVALID_EMAIL = "INVALID_EMAIL"
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
@@ -95,7 +97,7 @@ MESSAGES: dict[ErrorCode, str] = {
         "This template is too long for us to read in one go. Try a shorter version."
     ),
     ErrorCode.NO_TEMPLATE: "No template in use — ask a Manager.",
-    ErrorCode.INVALID_STATE: "This template was already confirmed or cancelled. Reload the page.",
+    ErrorCode.INVALID_STATE: "This template is in use or has changed. Reload the page.",
     ErrorCode.RATE_LIMITED: "You're doing that too often. Please wait a few minutes and try again.",
     ErrorCode.UNAUTHENTICATED: "Your session has expired. Please sign in again.",
     ErrorCode.FORBIDDEN: "Your role doesn't allow this action.",
@@ -111,6 +113,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.INTERNAL: (
         "Something went wrong on our side. Please try again; reference: {correlation_id}."
     ),
+    ErrorCode.STOPPED: "This was stopped before it finished. You can start it again.",
     ErrorCode.INVALID_EMAIL: "Enter a valid email address.",
     ErrorCode.INVALID_CREDENTIALS: "The email or password is not correct.",
     ErrorCode.ACCOUNT_BLOCKED: "This account is blocked. Ask a Manager to unblock it.",

@@ -1,5 +1,5 @@
 /**
- * The positions calls to the API, and the messages shown for its error codes.
+ * The positions calls to the API (the messages for its error codes are in position-errors.ts).
  * Server side only: `apiFetch` adds the user's token (see api.ts).
  */
 import "server-only";
@@ -20,19 +20,6 @@ export type PositionDetail = Position & {
 
 /** What the calls need from `apiFetch`, so a test can pass a fake. */
 export type FetchApi = (path: string, init?: RequestInit) => Promise<Response>;
-
-const GENERIC_MESSAGE = "Something went wrong. Please try again.";
-
-// Only the codes this page can show. Anything else, including text typed into the address
-// bar, gets the generic message, so the page never prints what it was handed.
-const MESSAGES: Record<string, string> = {
-  INVALID_INPUT:
-    "Enter a job title and a hiring company, each up to 200 characters.",
-};
-
-export function errorMessage(code: string | undefined): string {
-  return (code !== undefined && MESSAGES[code]) || GENERIC_MESSAGE;
-}
 
 /**
  * A 401 means the API has ended the session (a reset, a block, a sign-out elsewhere): go to

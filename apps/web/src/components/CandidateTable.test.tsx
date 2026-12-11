@@ -6,7 +6,10 @@ import { CandidateTable, type CandidateActions } from "./CandidateTable";
 const noActions: CandidateActions = {
   busyId: null,
   error: null,
+  onDismissError: () => {},
   onRegenerate: () => {},
+  onRegenerateOutdated: () => {},
+  onStop: () => {},
   onUploadCv: () => {},
 };
 
@@ -206,7 +209,9 @@ describe("CandidateTable", () => {
     expect(html).toContain('aria-label="Generate again for Ana Example"');
     expect(html).toContain('aria-label="Upload updated CV for Ana Example"');
     expect(html).toContain('aria-label="Generate again for Bob Example"');
-    expect(html).not.toContain('for Cy Example"');
+    expect(html).not.toContain('Generate again for Cy Example"');
+    expect(html).not.toContain('Upload updated CV for Cy Example"');
+    expect(html).toContain('aria-label="Stop the report for Cy Example"');
   });
 
   it("disables the actions while one is running", () => {
@@ -220,22 +225,55 @@ describe("CandidateTable", () => {
     expect(html.match(/disabled=""/g)).toHaveLength(2);
   });
 
-  it("shows the message for a failed action under that candidate only", () => {
+  it("tells a failed action in a toast that names the candidate, not in a row", () => {
     const html = renderToStaticMarkup(
       <CandidateTable
         candidates={[
-          row({ id: "a", report_status: "ready" }),
-          row({ id: "b", report_status: "ready" }),
+          row({ id: "a", display_name: "Ana Example", report_status: "ready" }),
+          row({ id: "b", display_name: "Bob Example", report_status: "ready" }),
         ]}
         positionId="p1"
         actions={{
           ...noActions,
-          error: { candidateId: "a", code: "INVALID_STATE" },
+          error: { id: "a", code: "INVALID_STATE" },
         }}
       />,
     );
     expect(html.match(/role="alert"/g)).toHaveLength(1);
-    expect(html).toContain("A report is being made for this candidate");
+    expect(html).toContain(
+      "Ana Example: A report is being made for this candidate",
+    );
+    expect(html).not.toContain("Bob Example: ");
+    // Not inside the table: a row never grows because of a message.
+    const table = html.slice(html.indexOf("<table"), html.indexOf("</table>"));
+    expect(table).not.toContain('role="alert"');
+  });
+
+  it("shows no toast text while no action has failed", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "ready" })]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).not.toContain('role="alert"');
+    expect(html).toContain('aria-live="polite"'); // the region is there for the next one
+  });
+
+  it("gives the reason of a failed report on one cut line with the full text in a tooltip, and says it once to a screen reader", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "failed", error_code: "AI_BUSY" })]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    const message = "The AI service is busy right now.";
+    // On the line and in its tooltip, and nowhere else (the badge has no tooltip of its own).
+    expect(html.split(message)).toHaveLength(3);
+    expect(html).toMatch(/class="truncate[^"]*"[^>]*>The AI service is busy/);
+    expect(html).toMatch(/role="tooltip"[^>]*>The AI service is busy/);
   });
 
   it("offers Delete only when the caller allows it, in any status", () => {
@@ -319,6 +357,61 @@ describe("CandidateTable", () => {
         candidates={[row({ report_status: "ready", download_report_id: "r1" })]}
       />,
     );
-    expect(html).toMatch(/<a class="buttonLink[^"]*"[^>]*>Download all/);
+    expect(html).toMatch(
+      /<a class="buttonLink[^"]*"[^>]*>(<svg[^>]*>.*?<\/svg>)?Download all/,
+    );
+  });
+
+  it("offers Stop, not Generate again, while the latest report is in progress", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[
+          row({
+            id: "c",
+            display_name: "Cy Example",
+            report_status: "extracting",
+          }),
+          row({ id: "a", display_name: "Ana Example", report_status: "ready" }),
+        ]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).toContain('aria-label="Stop the report for Cy Example"');
+    expect(html).not.toContain('aria-label="Stop the report for Ana Example"');
+    expect(html).not.toContain('aria-label="Generate again for Cy Example"');
+    expect(html).toContain('aria-label="Generate again for Ana Example"');
+  });
+
+  it("shows a stopped report as Stopped in a neutral badge, with how to go on", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ report_status: "failed", error_code: "STOPPED" })]}
+        positionId="p1"
+        actions={noActions}
+      />,
+    );
+    expect(html).toContain(">Stopped<");
+    expect(html).not.toContain(">Failed<");
+    expect(html).not.toContain("badgeFailed");
+    expect(html).toContain("You can generate it again.");
+    expect(html).toContain('aria-label="Generate again for ana.pdf"');
+  });
+
+  it("tells a refused stop in its own words, naming the candidate", () => {
+    const html = renderToStaticMarkup(
+      <CandidateTable
+        candidates={[row({ id: "a", display_name: "Ana Example" })]}
+        positionId="p1"
+        actions={{
+          ...noActions,
+          error: { id: "a", code: "INVALID_STATE", stop: true },
+        }}
+      />,
+    );
+    expect(html).toContain(
+      "Ana Example: This report has already finished. Refresh the page.",
+    );
+    expect(html).not.toContain("being made");
   });
 });

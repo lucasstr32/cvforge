@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   actionMessage,
   deleteMessage,
-  updateTemplateMessage,
+  updateOutdatedMessage,
   displayName,
   failureMessage,
   statusLabel,
+  statusHelp,
+  stopMessage,
   type CandidateRow,
 } from "./candidates";
 
@@ -63,6 +65,40 @@ describe("statusLabel for an outdated report", () => {
   });
 });
 
+describe("a stopped report", () => {
+  it("is called Stopped, not Failed, only when the code is STOPPED", () => {
+    expect(statusLabel("failed", false, "STOPPED")).toBe("Stopped");
+    expect(statusLabel("failed", false, "AI_BUSY")).toBe("Failed");
+    expect(statusLabel("failed")).toBe("Failed");
+  });
+
+  it("says it can be generated again instead of giving a reason", () => {
+    expect(failureMessage("STOPPED")).toBe(
+      "Stopped by a user. You can generate it again.",
+    );
+    expect(statusHelp("failed", false, "STOPPED")).toBe(
+      "Stopped by a user. You can generate it again.",
+    );
+  });
+});
+
+describe("stopMessage", () => {
+  it("has its own words for a report that already finished", () => {
+    expect(stopMessage("INVALID_STATE")).toBe(
+      "This report has already finished. Refresh the page.",
+    );
+  });
+
+  it("falls back to the general messages", () => {
+    expect(stopMessage("UNAUTHENTICATED")).toBe(
+      "Your session has ended. Sign in again.",
+    );
+    expect(stopMessage(undefined)).toBe(
+      "Something went wrong. Please try again.",
+    );
+  });
+});
+
 describe("failureMessage", () => {
   it("uses the catalog message for the code", () => {
     expect(failureMessage("AI_BUSY")).toContain("The AI service is busy");
@@ -106,17 +142,15 @@ describe("actionMessage", () => {
   });
 });
 
-describe("updateTemplateMessage", () => {
-  it("words the 409 for the position, not for a candidate", () => {
-    expect(updateTemplateMessage("INVALID_STATE")).toContain(
-      "already up to date",
-    );
-    expect(updateTemplateMessage("NO_TEMPLATE")).toContain("ask a Manager");
+describe("updateOutdatedMessage", () => {
+  it("words the refusals for the position, not for a candidate", () => {
+    expect(updateOutdatedMessage("INVALID_STATE")).toContain("this position");
+    expect(updateOutdatedMessage("NOT_FOUND")).toContain("This position");
   });
 
   it("falls back to the action messages", () => {
-    expect(updateTemplateMessage("UNAUTHENTICATED")).toContain("Sign in again");
-    expect(updateTemplateMessage("<x>")).toBe(
+    expect(updateOutdatedMessage("UNAUTHENTICATED")).toContain("Sign in again");
+    expect(updateOutdatedMessage("<x>")).toBe(
       "Something went wrong. Please try again.",
     );
   });

@@ -1,70 +1,107 @@
-.scroll {
-  max-width: 60rem;
-  overflow-x: auto;
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
-/* Fixed columns; the table scrolls inside its card on a narrow screen. */
-.table {
-  width: 100%;
-  min-width: 40rem;
-  max-width: 60rem;
-  table-layout: fixed;
-  border-collapse: collapse;
+.loading {
+  min-height: 4rem;
 }
 
-.table th,
-.table td {
-  overflow-wrap: anywhere;
+.downloads {
+  display: inline-flex;
+  flex-direction: column;
+  font-size: var(--text-small);
 }
 
-.table th,
-.table td {
-  padding: 0.5rem;
-  text-align: left;
-  vertical-align: top;
-  border-bottom: 1px solid var(--border);
-}
-
-.table tr:last-child td {
-  border-bottom: 0;
-}
-
-.badge {
-  display: inline-block;
-  padding: 0.1rem 0.6rem;
-  border-radius: 999px;
-  background: var(--ready-bg);
-  color: var(--ready-fg);
-  min-width: 5rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-align: center;
+/* At least 24px high each, the minimum size of a target (WCAG 2.2 AA). */
+.downloads a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5rem;
   white-space: nowrap;
 }
 
-.links {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+/* Wider than the global table, so the actions fit on one line. The template takes the rest of
+   the width. Rows grow with a long description instead of cutting it. */
+div.table table {
+  min-width: 62rem;
 }
 
-.actions {
-  display: flex;
-  gap: 0.75rem;
+div.table :is(th, td) {
+  height: auto;
+  padding-block: var(--space-3);
 }
 
-.error {
-  color: var(--danger);
+.colState {
+  width: 10rem;
 }
 
-.actions > button:first-child {
-  background: var(--brand);
-  color: var(--on-brand);
+.colDay {
+  width: 10rem;
 }
 
-.actions > button:first-child:not(:disabled):hover {
-  background: var(--brand-hover);
+.colFiles {
+  width: 11.5rem;
+}
+
+.colActions {
+  width: 24rem;
+}
+
+/* Why a template is not available: wraps, and takes the room the files column has elsewhere. */
+.reason {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+/* Below 48rem the dates and the downloads are left out; the details page has them. */
+@media (max-width: 48rem) {
+  div.table table {
+    min-width: 0;
+  }
+
+  .colDay,
+  .colFiles {
+    display: none;
+  }
+
+  .colState {
+    width: 8.5rem;
+  }
+
+  .colActions {
+    width: 16rem;
+  }
+}
+
+/* The version in use: a thin brand bar on the left edge, no fill, so the table stays calm. */
+tr.inUse > :first-child {
+  box-shadow: inset 3px 0 var(--brand);
+}
+
+.template {
+  overflow-wrap: anywhere;
+}
+
+/* A name and a description of any length wrap; they never widen the row. */
+.name,
+.description {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  display: block;
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.by {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  font-weight: 400;
 }

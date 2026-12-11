@@ -1,5 +1,6 @@
 import type { FormEvent, ReactNode } from "react";
-import styles from "./SignInView.module.css";
+import { PublicShell } from "./PublicShell";
+import { Field, MessageLine } from "./ui/Field";
 
 export type PublicField = {
   name: string;
@@ -15,6 +16,8 @@ type PublicFormViewProps = {
   submitLabel: string;
   busy: boolean;
   error?: string;
+  /** How many lines the longest error of this form needs at the narrowest width. */
+  errorLines?: number;
   /** When set, this message replaces the form. */
   done?: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -30,36 +33,33 @@ export function PublicFormView({
   submitLabel,
   busy,
   error,
+  errorLines = 2,
   done,
   onSubmit,
   children,
 }: PublicFormViewProps) {
   return (
-    <main className={styles.page}>
-      <p className={styles.product}>CVForge</p>
+    <PublicShell>
       <h1>{title}</h1>
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
       {done ? (
         <p role="status">{done}</p>
       ) : (
         <>
-          {intro && <p>{intro}</p>}
-          <form onSubmit={onSubmit} className={styles.column}>
+          {intro && <p className="muted">{intro}</p>}
+          <form onSubmit={onSubmit}>
             {fields.map((field) => (
-              <label key={field.name}>
-                {field.label}
-                <input
-                  name={field.name}
-                  type={field.type}
-                  autoComplete={field.autoComplete}
-                  required
-                />
-              </label>
+              <Field
+                key={field.name}
+                label={field.label}
+                name={field.name}
+                type={field.type}
+                autoComplete={field.autoComplete}
+                required
+                lines={0}
+              />
             ))}
+            {/* The room for the error is always there, so the button never moves. */}
+            <MessageLine error={error} lines={errorLines} />
             <button type="submit" disabled={busy}>
               {submitLabel}
             </button>
@@ -67,6 +67,6 @@ export function PublicFormView({
         </>
       )}
       {children}
-    </main>
+    </PublicShell>
   );
 }

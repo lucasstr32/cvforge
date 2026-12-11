@@ -67,14 +67,58 @@ def _schema_keys_of_values(node: Any) -> set[str]:
     return set()
 
 
-def test_groups_have_two_items_and_children_two_then_one(
+def _career(analysis: tuple[bytes, AnalysisResult]) -> list[dict[str, Any]]:
+    career: list[dict[str, Any]] = sample_values(analysis[1].extraction_schema).cv["career"]
+    return career
+
+
+def _range(entry: dict[str, Any]) -> tuple[str, str]:
+    """Start and end, with a far end for an ongoing range, so ranges compare as text."""
+    return entry["start"], "9999" if entry["ongoing"] else entry["end"]
+
+
+def test_every_group_has_two_items_and_so_does_a_group_inside_it(
     analysis: tuple[bytes, AnalysisResult],
 ) -> None:
     cv = sample_values(analysis[1].extraction_schema).cv
     assert len(cv["education"]) == 2
-    career = cv["career"]
-    assert len(career) == 2
-    assert [len(company["positions"]) for company in career] == [2, 1]
+    assert [len(company["positions"]) for company in cv["career"]] == [2, 2]
+
+
+def test_no_date_range_of_the_career_is_written_twice(
+    analysis: tuple[bytes, AnalysisResult],
+) -> None:
+    ranges = [_range(company["career_company_date_range"]) for company in _career(analysis)]
+    for company in _career(analysis):
+        ranges += [_range(p["career_position_date_range"]) for p in company["positions"]]
+    assert len(ranges) == 6
+    assert len(set(ranges)) == 6
+
+
+def test_the_positions_share_out_the_time_at_their_company(
+    analysis: tuple[bytes, AnalysisResult],
+) -> None:
+    for company in _career(analysis):
+        start, end = _range(company["career_company_date_range"])
+        first, second = (_range(p["career_position_date_range"]) for p in company["positions"])
+        assert first[0] == start and second[1] == end
+        assert first[0] < first[1] < second[0] < second[1]
+
+
+def test_only_the_newest_company_and_its_newest_position_are_ongoing(
+    analysis: tuple[bytes, AnalysisResult],
+) -> None:
+    career = _career(analysis)
+    assert [c["career_company_date_range"]["ongoing"] for c in career] == [False, True]
+    positions = [p["career_position_date_range"]["ongoing"] for c in career for p in c["positions"]]
+    assert positions == [False, False, False, True]
+
+
+def test_a_date_outside_every_group_is_a_single_date(
+    analysis: tuple[bytes, AnalysisResult],
+) -> None:
+    born = sample_values(analysis[1].extraction_schema).cv["birth_year"]
+    assert born["start"] and born["end"] is None and born["ongoing"] is False
 
 
 def test_the_last_item_of_each_group_is_ongoing(analysis: tuple[bytes, AnalysisResult]) -> None:

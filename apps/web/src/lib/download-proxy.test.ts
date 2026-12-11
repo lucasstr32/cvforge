@@ -35,7 +35,7 @@ describe("proxyDownload", () => {
 
     const response = await proxyDownload(ID, path);
 
-    expect(apiFetch).toHaveBeenCalledWith(`/reports/${ID}/file`);
+    expect(apiFetch).toHaveBeenCalledWith(`/reports/${ID}/file`, undefined);
     expect(await response.text()).toBe("docx-bytes");
     expect(response.headers.get("content-type")).toBe("application/zip");
     expect(response.headers.get("content-disposition")).toBe(

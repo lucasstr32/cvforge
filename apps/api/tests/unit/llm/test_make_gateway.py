@@ -126,3 +126,27 @@ def test_the_azure_gateway_has_no_token_counter(monkeypatch: pytest.MonkeyPatch)
 def test_the_azure_refusal_names_the_endpoint_and_the_deployment() -> None:
     with pytest.raises(ValueError, match="AZURE_OPENAI_DEPLOYMENT"):
         make_gateway(live_settings(deployment=None))
+
+
+def test_a_live_gateway_runs_the_before_call_hook(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fake-key-for-tests")
+    calls: list[str] = []
+
+    def hook() -> None:
+        calls.append("checked")
+        raise RuntimeError("stop")
+
+    gateway = make_gateway(live_settings(), before_call=hook)
+
+    with pytest.raises(RuntimeError, match="stop"):
+        gateway.structured(
+            instructions="x", inputs=[], schema={}, schema_name="s", max_output_tokens=10
+        )
+
+    assert calls == ["checked"]  # raised before any request to the provider
+
+
+def test_replay_needs_no_hook(tmp_path: Path) -> None:
+    gateway = make_gateway(LlmSettings(cassette_dir=tmp_path), before_call=lambda: None)
+
+    assert isinstance(gateway, ReplayLlmClient)

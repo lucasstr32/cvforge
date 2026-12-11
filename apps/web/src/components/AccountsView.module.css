@@ -1,58 +1,58 @@
-.scroll {
-  overflow-x: auto;
+.loading {
+  min-height: 4rem;
 }
 
-/* Fixed layout: the email column takes the rest and long emails are cut with an ellipsis. */
-.table {
-  width: 100%;
-  min-width: 40rem;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-
-.table th:nth-child(n + 2) {
-  width: 8rem;
-}
-
-.table th:last-child {
-  width: 7rem;
-}
-
-.table th,
-.table td {
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-  border-bottom: 1px solid var(--border, currentColor);
-}
-
+/* One row on a wide screen: the email takes the rest, the button stays at the end. */
 .invite {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-  margin-block: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12rem auto;
+  align-items: end;
+  gap: var(--space-3);
+  margin-block: var(--space-3) var(--space-2);
 }
 
-.invite label {
+@media (max-width: 48rem) {
+  .invite {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.control {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  font-weight: 600;
 }
 
-.actions {
+.control :is(input, select) {
+  font-size: var(--text-body);
+  font-weight: 400;
+}
+
+.accounts {
   display: flex;
-  gap: 0.75rem;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
-.error {
-  padding: 0.5rem 0.75rem;
-  border-radius: 6px;
-  background: var(--failed-bg);
-  color: var(--failed-fg);
+/* Wider than the global table, so the actions fit on one line at 1280px. */
+div.table table {
+  min-width: 54rem;
 }
 
-.rowActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.colRole {
+  width: 7.5rem;
+}
+
+.colStatus {
+  width: 6.5rem;
+}
+
+.colCreated {
+  width: 7.5rem;
+}
+
+.colActions {
+  width: 22rem;
 }

@@ -79,6 +79,28 @@ def test_a_company_with_several_positions_nests_them_and_marks_the_ongoing_one()
     assert len(_positions(career[1])) == 1
 
 
+def _dates(entry: dict[str, Any]) -> tuple[str | None, str | None, bool]:
+    return entry["start"], entry["end"], entry["ongoing"]
+
+
+def test_a_company_has_its_whole_time_and_each_position_its_own() -> None:
+    globex = _extract("multi-position").data["career"][0]
+    assert _dates(globex["career_company_date_range"]) == ("2009", None, True)
+    assert [_dates(p["career_position_date_range"]) for p in _positions(globex)] == [
+        ("2009", "2012", False),
+        ("2012", "2017", False),
+        ("2017", None, True),
+    ]
+
+
+def test_the_only_position_of_a_company_has_the_dates_of_the_company() -> None:
+    for company in _extract("missing-optional").data["career"]:
+        (position,) = _positions(company)
+        dates = _dates(company["career_company_date_range"])
+        assert dates[0] is not None
+        assert _dates(position["career_position_date_range"]) == dates
+
+
 def test_stated_personal_data_is_found_and_unstated_data_is_not_in_cv() -> None:
     data = _extract("multi-position").data
     assert data["birth_year"]["status"] == "found"
@@ -115,3 +137,30 @@ def test_a_document_that_is_not_a_cv_is_rejected() -> None:
     with pytest.raises(ExtractionError) as info:
         _extract("not-a-cv")
     assert info.value.code == "NOT_A_CV"
+
+
+SPANISH_COMPANIES = ["Distribuidora Ficticia", "Comercial Imaginaria"]
+SPANISH_MARKERS = ["gerente", "coordinadora", "actualidad", "equipo", "empresas", "licenciatura"]
+
+
+def test_a_cv_in_another_language_is_extracted_in_english() -> None:
+    data = _extract("spanish").data
+    career = data["career"]
+    assert [c["career_company_name"]["value"] for c in career] == SPANISH_COMPANIES
+
+    translated = [p["career_position_title"]["value"] for c in career for p in _positions(c)]
+    translated += [
+        c["career_company_description"]["value"]
+        for c in career
+        if c["career_company_description"].get("value")
+    ]
+    translated += [e["education_item"]["value"] for e in data["education"]]
+    assert translated
+    text = " ".join(translated).lower()
+    assert [word for word in SPANISH_MARKERS if word in text] == []
+
+    languages = data["languages"]["value"].lower()
+    assert "spanish" in languages and "english" in languages
+
+    current = _positions(career[0])[-1]["career_position_date_range"]
+    assert (current["end"], current["ongoing"]) == (None, True)

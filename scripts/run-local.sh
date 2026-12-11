@@ -78,11 +78,15 @@ if [[ "$mode" == e2e ]]; then
   done
   export DATABASE_URL="$TEST_DATABASE_URL" DATABASE_MIGRATIONS_URL="$TEST_DATABASE_MIGRATIONS_URL"
   export ENV=test AUTH_MODE=dev AUTH_URL="http://localhost:3000" LLM_MODE=replay
+  # The answers were recorded with the default limits. A larger budget from .env changes which
+  # calls the template analysis makes (it adds a review), and those were never recorded.
+  export LLM_TPM_BUDGET=8000 LLM_MAX_OUTPUT_TOKENS="" TEMPLATE_ANALYSIS_MAX_CALLS=""
   # Absolute: the worker starts in apps/api, where the default relative folder does not exist.
   export LLM_CASSETTE_DIR="$PWD/fixtures/synthetic/cassettes"
   blobs_to_remove="$(mktemp -d)"
   export BLOB_LOCAL_DIR="$blobs_to_remove"
   export E2E_WEB_URL="http://localhost:3000" E2E_BLOB_DIR="$BLOB_LOCAL_DIR"
+  export E2E_ARTIFACTS_DIR="$logs"  # a failing browser test saves its pages beside the logs
 else
   need DATABASE_URL DATABASE_MIGRATIONS_URL AUTH_TOKEN_SECRET AUTH_BOOTSTRAP_CODE
   # Password sign-in with emails written to files, never sent. Your .env may override these.

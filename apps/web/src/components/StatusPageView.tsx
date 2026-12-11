@@ -1,4 +1,5 @@
 import Link from "next/link";
+import buttons from "./buttons.module.css";
 import styles from "./StatusPageView.module.css";
 
 type StatusPageViewProps = {
@@ -18,22 +19,29 @@ export function StatusPageView({
 }: StatusPageViewProps) {
   return (
     <main className={styles.page}>
-      <h1>{title}</h1>
-      <p>{message}</p>
-      {reference ? (
-        <p className={styles.reference}>
-          Reference: <code>{reference}</code>
-        </p>
-      ) : null}
-      <div className={styles.row}>
-        {onRetry ? (
-          <button type="button" onClick={onRetry}>
-            Try again
-          </button>
-        ) : null}
-        <Link href="/positions" className="buttonLink">
-          Back to Positions
-        </Link>
+      <div className="card">
+        <div className={styles.text}>
+          <h1>{title}</h1>
+          <p className="muted">{message}</p>
+          {reference ? (
+            <p className="muted">
+              Reference: <code>{reference}</code>
+            </p>
+          ) : null}
+        </div>
+        <div className={styles.row}>
+          {onRetry ? (
+            <button type="button" className={buttons.primary} onClick={onRetry}>
+              Try again
+            </button>
+          ) : null}
+          <Link
+            href="/positions"
+            className={onRetry ? "buttonLink" : "buttonLink buttonLinkPrimary"}
+          >
+            Back to Positions
+          </Link>
+        </div>
       </div>
     </main>
   );

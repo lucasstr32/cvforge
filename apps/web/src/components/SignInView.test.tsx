@@ -77,6 +77,38 @@ describe("the failed-attempt message", () => {
   });
 });
 
+describe("the room for the message", () => {
+  const room = (html: string) =>
+    [...html.matchAll(/style="min-height:[^"]*"/g)].at(-1)?.[0];
+
+  it("is the same before and after a refused attempt, so the button never moves", () => {
+    expect(room(render("password"))).toBeDefined();
+    expect(room(render("password", "failed"))).toBe(room(render("password")));
+    expect(room(render("password", "blocked"))).toBe(room(render("password")));
+  });
+
+  it("is placed above the button", () => {
+    const html = render("password", "failed");
+    expect(html.indexOf('role="alert"')).toBeLessThan(
+      html.indexOf('type="submit"'),
+    );
+  });
+});
+
+describe("the page frame", () => {
+  it("has exactly one main", () => {
+    for (const mode of ["dev", "password"] as const) {
+      expect(render(mode).match(/<main/g)).toHaveLength(1);
+    }
+  });
+
+  it("has a picture side that is hidden from assistive technology", () => {
+    const html = render("password");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain("CVs in, client-ready reports out");
+  });
+});
+
 describe("SignInView product name", () => {
   it("shows CVForge in both modes", () => {
     expect(render("dev")).toContain("CVForge");

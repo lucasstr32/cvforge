@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   POLL_INTERVAL_MS,
-  cancelTemplate,
   confirmTemplate,
   fetchReview,
   retryAnalysis,
@@ -19,6 +18,9 @@ const review = (status: string): TemplateReview => ({
   id: ID,
   status,
   note: null,
+  name: null,
+  description: null,
+  number: null,
   tree: null,
 });
 
@@ -88,26 +90,6 @@ describe("confirmTemplate", () => {
       respond(409, { code: "INVALID_STATE" }),
     );
     expect(result).toEqual({ ok: false, code: "INVALID_STATE" });
-  });
-});
-
-describe("cancelTemplate", () => {
-  it("posts to the cancel route", async () => {
-    const fetchImpl = respond(200, { id: ID, status: "cancelled" });
-
-    expect(await cancelTemplate(ID, fetchImpl)).toEqual({ ok: true });
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
-      string,
-      RequestInit,
-    ];
-    expect(url).toBe(`/api/templates/${ID}/cancel`);
-    expect(init.method).toBe("POST");
-  });
-
-  it("returns the code when the API refuses", async () => {
-    expect(
-      await cancelTemplate(ID, respond(409, { code: "INVALID_STATE" })),
-    ).toEqual({ ok: false, code: "INVALID_STATE" });
   });
 });
 

@@ -1,0 +1,113 @@
+/* The global main rule is the frame of the signed-in pages: this one has none of it. */
+.shell {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+.formSide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) var(--space-4);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 24rem;
+}
+
+.form form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The one main action of the page. */
+.form button[type="submit"] {
+  width: 100%;
+}
+
+.form > a {
+  align-self: flex-start;
+}
+
+/* The picture is only for a wide screen. */
+.art {
+  display: none;
+}
+
+@media (min-width: 56rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .art {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    padding: var(--space-8);
+    background: var(--brand-soft);
+    color: var(--on-brand-soft);
+  }
+}
+
+.promise {
+  max-width: 20rem;
+  font-size: var(--text-page);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.drawing {
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+}
+
+.sheet {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.line {
+  fill: var(--border);
+}
+
+.slot {
+  fill: var(--brand-soft);
+  stroke: var(--brand);
+  stroke-dasharray: 3 2;
+}
+
+.mark {
+  fill: var(--brand);
+  fill-opacity: 0.3;
+}
+
+.arrow {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.label {
+  fill: var(--on-brand-soft);
+  font-size: var(--text-small);
+  font-weight: 600;
+}

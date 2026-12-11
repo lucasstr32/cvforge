@@ -1,8 +1,15 @@
 import type { FormEvent } from "react";
+import { readableDay } from "../lib/dates";
 import { accountMessage } from "../lib/account-client";
 import type { Account } from "../lib/accounts-client";
-import { Modal } from "./Modal";
 import styles from "./AccountsView.module.css";
+import buttons from "./buttons.module.css";
+import { DialogButtons } from "./DialogButtons";
+import { Modal } from "./Modal";
+import { Spinner } from "./Spinner";
+import { MessageLine } from "./ui/Field";
+import { IconButton } from "./ui/IconAction";
+import { Toast } from "./ui/Toast";
 
 export type AccountAction =
   "block" | "unblock" | "promote" | "demote" | "delete";
@@ -29,48 +36,67 @@ type AccountsViewProps = {
   onInvite: (event: FormEvent<HTMLFormElement>) => void;
   onAsk: (asking: Asking | null) => void;
   onConfirm: () => void;
+  onDismissNotice: () => void;
 };
 
 const STATUS = { invited: "Invited", active: "Active", blocked: "Blocked" };
 
+const STATUS_BADGE = {
+  invited: "badge badgeBrand",
+  active: "badge badgeReady",
+  blocked: "badge badgeFailed",
+};
+
 /** What the confirmation says for each action. */
 const DIALOG: Record<
   AccountAction,
-  { title: (email: string) => string; body: string; confirm: string }
+  {
+    title: (email: string) => string;
+    body: string;
+    confirm: string;
+    danger: boolean;
+  }
 > = {
   block: {
     title: (email) => `Block ${email}?`,
     body: "They are signed out at once and cannot sign in until you unblock them.",
     confirm: "Yes, block",
+    danger: true,
   },
   unblock: {
     title: (email) => `Unblock ${email}?`,
     body: "They can sign in again with their password.",
     confirm: "Yes, unblock",
+    danger: false,
   },
   promote: {
     title: (email) => `Make ${email} a Manager?`,
     body: "Managers can manage accounts and templates.",
     confirm: "Yes, change role",
+    danger: false,
   },
   demote: {
     title: (email) => `Make ${email} a Consultant?`,
     body: "They lose their Manager rights at once.",
     confirm: "Yes, change role",
+    danger: false,
   },
   delete: {
     title: (email) => `Delete ${email}?`,
     body: "Their positions will be reassigned to you. This cannot be undone.",
     confirm: "Yes, delete",
+    danger: true,
   },
 };
 
-const rowActions = (a: Account): [AccountAction, string][] => [
-  a.status === "blocked" ? ["unblock", "Unblock"] : ["block", "Block"],
+/** The actions in words. Delete comes after them, as an icon. */
+const rowActions = (a: Account): [AccountAction, string, string][] => [
+  a.status === "blocked"
+    ? ["unblock", "Unblock", `Unblock ${a.email}`]
+    : ["block", "Block", `Block ${a.email}`],
   a.role === "Manager"
-    ? ["demote", "Make Consultant"]
-    : ["promote", "Make Manager"],
-  ["delete", "Delete"],
+    ? ["demote", "Make Consultant", `Make ${a.email} a Consultant`]
+    : ["promote", "Make Manager", `Make ${a.email} a Manager`],
 ];
 
 /** The invite form and the table of accounts. All state lives in AccountsPanel. */
@@ -79,11 +105,11 @@ export function AccountsView(props: AccountsViewProps) {
 
   if (accounts === null) {
     return problem !== undefined ? (
-      <p role="alert" className={styles.error}>
-        {accountMessage(problem)}
-      </p>
+      <MessageLine error={accountMessage(problem)} lines={2} />
     ) : (
-      <p aria-live="polite">Loading the accounts…</p>
+      <p aria-live="polite" className={styles.loading}>
+        <Spinner label="Loading the accounts…" />
+      </p>
     );
   }
   const chosen = accounts.find((a) => a.id === asking?.id);
@@ -92,14 +118,15 @@ export function AccountsView(props: AccountsViewProps) {
 
   return (
     <>
-      <section aria-labelledby="invite-title">
+      <Toast message={notice} onDismiss={props.onDismissNotice} />
+      <section aria-labelledby="invite-title" className="card">
         <h2 id="invite-title">Invite someone</h2>
         <form onSubmit={props.onInvite} className={styles.invite}>
-          <label>
+          <label className={styles.control}>
             Email
             <input name="email" type="email" autoComplete="off" required />
           </label>
-          <label>
+          <label className={styles.control}>
             Role
             <select name="role" defaultValue="Consultant">
               <option value="Consultant">Consultant</option>
@@ -110,26 +137,36 @@ export function AccountsView(props: AccountsViewProps) {
             Send invitation
           </button>
         </form>
-        {props.inviteError !== undefined && (
-          <p role="alert" className={styles.error}>
-            {accountMessage(props.inviteError)}
-          </p>
-        )}
+        {/* The room for a refusal is always there, so the table never moves. */}
+        <MessageLine
+          error={
+            props.inviteError !== undefined
+              ? accountMessage(props.inviteError)
+              : undefined
+          }
+          lines={2}
+        />
       </section>
 
-      {notice !== undefined && <p role="status">{notice}</p>}
-
-      <section aria-labelledby="accounts-title">
+      <section aria-labelledby="accounts-title" className={styles.accounts}>
         <h2 id="accounts-title">Accounts</h2>
-        <div className={styles.scroll}>
-          <table className={styles.table}>
+        <div className={`tableCard ${styles.table}`}>
+          <table aria-labelledby="accounts-title">
             <thead>
               <tr>
                 <th scope="col">Email</th>
-                <th scope="col">Role</th>
-                <th scope="col">Status</th>
-                <th scope="col">Created</th>
-                <th scope="col">Actions</th>
+                <th scope="col" className={styles.colRole}>
+                  Role
+                </th>
+                <th scope="col" className={styles.colStatus}>
+                  Status
+                </th>
+                <th scope="col" className={styles.colCreated}>
+                  Created
+                </th>
+                <th scope="col" className={styles.colActions}>
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -141,21 +178,37 @@ export function AccountsView(props: AccountsViewProps) {
                     </span>
                   </th>
                   <td>{a.role}</td>
-                  <td>{STATUS[a.status]}</td>
-                  <td>{a.created_at?.slice(0, 10) ?? "—"}</td>
+                  <td>
+                    <span className={STATUS_BADGE[a.status]}>
+                      {STATUS[a.status]}
+                    </span>
+                  </td>
+                  <td>{a.created_at ? readableDay(a.created_at) : "—"}</td>
                   <td>
                     {a.email.toLowerCase() !== ownEmail.toLowerCase() && (
-                      <div className={styles.rowActions}>
-                        {rowActions(a).map(([action, label]) => (
+                      <div className={buttons.row}>
+                        {rowActions(a).map(([action, label, spoken]) => (
                           <button
                             key={action}
                             type="button"
+                            aria-label={spoken}
                             onClick={() => props.onAsk({ id: a.id, action })}
                             disabled={busy}
                           >
                             {label}
                           </button>
                         ))}
+                        <IconButton
+                          icon="trash"
+                          tip="Delete"
+                          label={`Delete ${a.email}`}
+                          danger
+                          apart
+                          disabled={busy}
+                          onClick={() =>
+                            props.onAsk({ id: a.id, action: "delete" })
+                          }
+                        />
                       </div>
                     )}
                   </td>
@@ -170,23 +223,18 @@ export function AccountsView(props: AccountsViewProps) {
         <Modal labelledBy="block-title" onClose={() => props.onAsk(null)}>
           <h2 id="block-title">{dialog.title(chosen.email)}</h2>
           <p>{dialog.body}</p>
-          {error !== undefined && (
-            <p role="alert" className={styles.error}>
-              {accountMessage(error)}
-            </p>
-          )}
-          <div className={styles.actions}>
-            <button type="button" onClick={props.onConfirm} disabled={busy}>
-              {dialog.confirm}
-            </button>
-            <button
-              type="button"
-              onClick={() => props.onAsk(null)}
-              disabled={busy}
-            >
-              Go back
-            </button>
-          </div>
+          <MessageLine
+            error={error !== undefined ? accountMessage(error) : undefined}
+            lines={3}
+          />
+          <DialogButtons
+            confirmLabel={dialog.confirm}
+            busyLabel="Saving…"
+            danger={dialog.danger}
+            busy={busy}
+            onConfirm={props.onConfirm}
+            onCancel={() => props.onAsk(null)}
+          />
         </Modal>
       )}
     </>

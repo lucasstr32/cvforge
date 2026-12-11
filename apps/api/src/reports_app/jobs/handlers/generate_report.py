@@ -106,30 +106,43 @@ class GenerateReportHandler:
             template = uow.template_versions.get_active()
             if template is None:
                 raise Fatal("NO_TEMPLATE")
-            report.template_version_id = template.id
-            uow.reports.update(report)  # first: it saves the report as loaded
             if report.status != "queued":  # a crashed run: start again from the top
                 move_report(uow.reports, report_id, "queued")
             if not move_report(uow.reports, report_id, "reading_cv"):
-                return None
+                return None  # stopped meanwhile
+            # Read again after the move: `update` writes every field as loaded, so the report
+            # loaded above could undo a stop that came in between.
+            report = uow.reports.get(report_id)
+            assert report is not None  # the move just worked in this transaction
+            report.template_version_id = template.id
+            uow.reports.update(report)
             uow.commit()
             return _Work(position, template, cv.blob_key, cv.id)
 
     def _run(self, report_id: UUID, work: _Work) -> None:
+        template = work.template
+        # Read now: if another version is put in use, this one may be deleted while the model works.
+        template_docx = self._read(template.blob_key)
         pdf = read_pdf(self._read(work.cv_blob_key))
+        # In each step the status moves first, and what the step produced is saved only if it
+        # moved. A report that was stopped (or deleted) misses the move, so nothing is saved.
         with self._new_uow() as uow:
+            if not move_report(uow.reports, report_id, "extracting"):
+                return  # stopped or deleted meanwhile, or another worker is further along
             cv = uow.cv_documents.get(work.cv_id)
             if cv is None:
                 return  # a Manager deleted the candidate meanwhile
             cv.pages = len(pdf.pages)
             uow.cv_documents.update(cv)
-            move_report(uow.reports, report_id, "extracting")
             uow.commit()
 
-        template = work.template
         assert template.extraction_schema is not None and template.template_map is not None
         extraction = extract(pdf, template.extraction_schema, self._gateway, self._limits).data
         with self._new_uow() as uow:
+            if not move_report(uow.reports, report_id, "rendering"):
+                return
+            # Read after the move: `update` writes the columns as loaded, so a report loaded
+            # before it would write the old status back.
             report = uow.reports.get(report_id)
             if report is None:
                 return  # deleted meanwhile
@@ -139,25 +152,25 @@ class GenerateReportHandler:
             if candidate is not None and (name := candidate_name(extraction)):
                 candidate.display_name = name
                 uow.candidates.update(candidate)
-            move_report(uow.reports, report_id, "rendering")
             uow.commit()
 
         values = build_render_values(extraction, work.position, self._today())
-        docx = render(
-            self._read(template.blob_key), TemplateMap.model_validate(template.template_map), values
-        )
+        docx = render(template_docx, TemplateMap.model_validate(template.template_map), values)
         key = f"reports/{report_id}.docx"
         self._store.put(key, io.BytesIO(docx), DOCX)
         with self._new_uow() as uow:
-            report = uow.reports.get(report_id)
-            if report is None:  # deleted while rendering: the file just written has no owner
-                self._delete_quietly(key)
+            if not move_report(uow.reports, report_id, "ready"):
+                # Stopped or deleted while rendering: the file just written has no owner. If
+                # the report is `ready`, another worker finished it and wrote the same file.
+                report = uow.reports.get(report_id)
+                if report is None or report.status == "failed":
+                    self._delete_quietly(key)
                 return
+            report = uow.reports.get(report_id)
+            assert report is not None  # the move just worked in this transaction
             report.blob_key = key
             uow.reports.update(report)
-            old_keys: list[str] = []
-            if move_report(uow.reports, report_id, "ready"):
-                old_keys = supersede_older(uow, report)
+            old_keys = supersede_older(uow, report)
             uow.commit()
         for old_key in old_keys:  # after the commit, best effort
             self._delete_quietly(old_key)

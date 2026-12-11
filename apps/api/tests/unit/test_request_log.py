@@ -69,11 +69,12 @@ def test_one_request_line_with_method_route_status_and_duration(
 
 
 def test_no_raw_path_or_query_string_is_logged(client: TestClient, stream: StringIO) -> None:
-    client.get(f"/items/abc?{SECRET_QUERY}")
+    # Not hex letters: a random request id must never contain the path value by chance.
+    client.get(f"/items/raw-path-value?{SECRET_QUERY}")
 
     # Only the API's own line: the test client logs its own URL too.
     text = json.dumps(request_lines(stream))
-    assert "abc" not in text
+    assert "raw-path-value" not in text
     assert "jane" not in text
 
 

@@ -1,13 +1,13 @@
 """Generating a report again, and what happens to the old one."""
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fakes import FakeStore
 
 from reports_app.auth.models import CurrentUser, Role
-from reports_app.domain.entities import Candidate, CvDocument, Position, Report
+from reports_app.domain.entities import Candidate, CvDocument, Position, Report, TemplateVersion
 from reports_app.errors import AppError, ErrorCode
 from reports_app.services.positions import PositionService
 from reports_app.services.regeneration import RegenerationService, supersede_older
@@ -103,3 +103,116 @@ def test_download_report_id_is_the_newest_ready_one_that_is_not_superseded() -> 
     setup.report.superseded_at = datetime.now(UTC)
     row = PositionService(setup.db.new_uow).get_detail(setup.position.id).candidates[0]
     assert row.download_report_id is None
+
+
+class OutdatedSetup:
+    """A position whose reports were made with version 1, while version 2 is in use."""
+
+    def __init__(self) -> None:
+        self.db = FakeStore()
+        self.old = TemplateVersion("oid-m", "t/1", "sha", number=1, status="confirmed")
+        self.new = TemplateVersion(
+            "oid-m", "t/2", "sha", number=2, status="confirmed", is_active=True
+        )
+        self.db.template_versions = {self.old.id: self.old, self.new.id: self.new}
+        self.position = self.add_position()
+        self.service = RegenerationService(self.db.new_uow)
+
+    def add_position(self) -> Position:
+        position = Position(job_title="Engineer", hiring_company="A", created_by_email="x@y")
+        self.db.positions[position.id] = position
+        return position
+
+    def add_report(
+        self,
+        status: str,
+        template: TemplateVersion,
+        *,
+        cv_replaced: bool = False,
+        position: Position | None = None,
+    ) -> Candidate:
+        candidate = Candidate(position_id=(position or self.position).id)
+        self.db.candidates[candidate.id] = candidate
+        cv = CvDocument(candidate.id, f"cvs/{candidate.id}", "sha", 10)
+        self.db.cv_documents[cv.id] = cv
+        self.add_to(candidate, cv, status, template, cv_replaced)
+        return candidate
+
+    def add_to(
+        self,
+        candidate: Candidate,
+        cv: CvDocument,
+        status: str,
+        template: TemplateVersion,
+        cv_replaced: bool = False,
+    ) -> None:
+        report = Report(
+            candidate.id,
+            cv.id,
+            "oid-1",
+            status=status,
+            template_version_id=template.id,
+            is_outdated=cv_replaced,
+        )
+        self.db.reports[report.id] = report
+
+    def regenerate(self) -> int:
+        return self.service.regenerate_outdated(self.position.id, ACTOR)
+
+    def queued_for(self) -> set[UUID]:
+        return {r.candidate_id for r in self.db.reports.values() if r.status == "queued"}
+
+
+def test_every_outdated_report_of_the_position_is_queued_again() -> None:
+    setup = OutdatedSetup()
+    other_template = setup.add_report("ready", setup.old)
+    replaced_cv = setup.add_report("ready", setup.new, cv_replaced=True)
+
+    assert setup.regenerate() == 2
+
+    assert setup.queued_for() == {other_template.id, replaced_cv.id}
+    queued = [r for r in setup.db.reports.values() if r.status == "queued"]
+    assert {j.subject_id for j in setup.db.jobs.values()} == {r.id for r in queued}
+    assert {r.requested_by for r in queued} == {"oid-c"}
+
+
+def test_reports_that_are_up_to_date_failed_or_in_progress_are_left_alone() -> None:
+    setup = OutdatedSetup()
+    setup.add_report("ready", setup.new)
+    setup.add_report("failed", setup.old)
+    setup.add_report("extracting", setup.old)
+
+    assert setup.regenerate() == 0
+    assert len(setup.db.reports) == 3 and not setup.db.jobs
+
+
+def test_only_the_latest_report_of_a_candidate_counts() -> None:
+    setup = OutdatedSetup()
+    candidate = setup.add_report("ready", setup.old)
+    cv = next(iter(setup.db.cv_documents.values()))
+    setup.add_to(candidate, cv, "ready", setup.new)
+
+    assert setup.regenerate() == 0
+
+
+def test_the_outdated_reports_of_another_position_are_left_alone() -> None:
+    setup = OutdatedSetup()
+    setup.add_report("ready", setup.old, position=setup.add_position())
+
+    assert setup.regenerate() == 0
+
+
+def test_asking_twice_queues_each_report_once() -> None:
+    setup = OutdatedSetup()
+    setup.add_report("ready", setup.old)
+
+    assert setup.regenerate() == 1
+    assert setup.regenerate() == 0
+    assert len(setup.db.jobs) == 1
+
+
+def test_regenerating_the_outdated_reports_of_an_unknown_position_is_not_found() -> None:
+    with pytest.raises(AppError) as error:
+        OutdatedSetup().service.regenerate_outdated(uuid4(), ACTOR)
+
+    assert error.value.code == ErrorCode.NOT_FOUND

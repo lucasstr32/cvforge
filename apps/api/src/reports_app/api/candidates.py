@@ -35,6 +35,10 @@ class RegeneratedOut(BaseModel):
     report_id: UUID
 
 
+class OutdatedRegeneratedOut(BaseModel):
+    queued: int  # how many reports will be made again
+
+
 class UploadOut(BaseModel):
     accepted: list[AcceptedOut]
     rejected: list[RejectedOut]
@@ -73,5 +77,11 @@ def candidates_router(service: CandidateService, regeneration: RegenerationServi
         candidate_id: UUID, user: Annotated[CurrentUser, Depends(both_roles)]
     ) -> RegeneratedOut:
         return RegeneratedOut(**vars(regeneration.regenerate(candidate_id, user)))
+
+    @router.post("/positions/{position_id}/regenerate-outdated", status_code=202)
+    def regenerate_outdated(
+        position_id: UUID, user: Annotated[CurrentUser, Depends(both_roles)]
+    ) -> OutdatedRegeneratedOut:
+        return OutdatedRegeneratedOut(queued=regeneration.regenerate_outdated(position_id, user))
 
     return router

@@ -4,6 +4,7 @@ Every test starts from empty tables (truncated by the schema owner) and commits 
 the cascade and rollback behaviour is the one production sees. Data is synthetic.
 """
 
+import threading
 from collections.abc import Callable
 from uuid import UUID, uuid4
 
@@ -19,7 +20,11 @@ from reports_app.domain.entities import (
     Report,
     TemplateVersion,
 )
+from reports_app.jobs.handlers import WorkerContext
+from reports_app.jobs.handlers.generate_report import GenerateReportHandler
+from reports_app.persistence.repositories import SqlTemplateVersionRepository
 from reports_app.persistence.uow import SqlUnitOfWork
+from reports_app.services.report_stop import ReportStopService
 
 pytestmark = pytest.mark.integration
 
@@ -524,16 +529,11 @@ def test_a_template_status_change_applies_only_from_the_expected_status(new_uow:
     assert (saved.status, saved.template_map) == ("pending_review", {"fields": []})
 
 
-def test_a_stale_analyzer_save_after_a_committed_cancel_changes_nothing(new_uow: NewUow) -> None:
+def test_a_stale_analyzer_save_after_a_committed_delete_changes_nothing(new_uow: NewUow) -> None:
     version_id = _add_version(new_uow, "analyzing")
     with new_uow() as analyzer:  # the analyzer's unit of work is open while the model works
         with new_uow() as manager:
-            assert (
-                manager.template_versions.transition(
-                    version_id, ["analyzing", "pending_review", "failed"], "cancelled"
-                )
-                is True
-            )
+            assert manager.template_versions.discard(version_id) is True
             manager.commit()
 
         saved = analyzer.template_versions.transition(
@@ -546,3 +546,286 @@ def test_a_stale_analyzer_save_after_a_committed_cancel_changes_nothing(new_uow:
         version = uow.template_versions.get(version_id)
     assert version is not None
     assert (version.status, version.template_map) == ("cancelled", None)
+
+
+def test_the_version_in_use_is_not_discarded(new_uow: NewUow) -> None:
+    version = make_version(active=True)
+    with new_uow() as uow:
+        uow.template_versions.add(version)
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.template_versions.discard(version.id) is False
+        assert uow.template_versions.discard(uuid4()) is False
+        uow.commit()
+
+    with new_uow() as uow:
+        active = uow.template_versions.get_active()
+    assert active is not None and active.id == version.id
+
+
+def test_a_discarded_version_loses_its_content_and_keeps_its_reports(
+    new_uow: NewUow, app_engine: Engine
+) -> None:
+    _, _, _, report = seed_position_tree(new_uow)
+    version = make_version()
+    version.template_map, version.extraction_schema = {"fields": []}, {"properties": {}}
+    with new_uow() as uow:
+        uow.template_versions.add(version)
+        report.template_version_id = version.id
+        uow.reports.update(report)
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.template_versions.discard(version.id) is True
+        assert uow.template_versions.discard(version.id) is False  # only once
+        uow.commit()
+
+    with new_uow() as uow:
+        kept = uow.reports.get(report.id)
+        assert kept is not None and kept.template_version_id == version.id
+        assert version.id not in [v.id for v in uow.template_versions.list_existing()]
+    with app_engine.connect() as connection:  # SQL NULL, not a JSON null
+        empty = connection.execute(
+            text(
+                "SELECT template_map IS NULL AND extraction_schema IS NULL "
+                "FROM template_versions WHERE id = :id"
+            ),
+            {"id": version.id},
+        ).scalar_one()
+    assert empty is True
+
+
+def test_unfinished_versions_are_listed_before_the_confirmed_ones(new_uow: NewUow) -> None:
+    first, second = make_version(), make_version()
+    first.number, second.number = 1, 2
+    with new_uow() as uow:
+        uow.template_versions.add(first)
+        uow.template_versions.add(second)
+        uow.commit()
+    failed = _add_version(new_uow, "failed")
+    analyzing = _add_version(new_uow, "analyzing")
+    _add_version(new_uow, "cancelled")
+
+    with new_uow() as uow:
+        listed = [v.id for v in uow.template_versions.list_existing()]
+
+    assert listed == [analyzing, failed, second.id, first.id]
+
+
+# Stopping a job.
+
+
+def test_stopping_marks_the_live_jobs_of_the_subject_dead_and_clears_the_lease(
+    new_uow: NewUow,
+) -> None:
+    subject = uuid4()
+    running = add_job(new_uow, "analyze_template", subject, "running")
+    pending = Job("analyze_template", subject, f"analyze_template:{subject}:again")
+    other_subject = add_job(new_uow, "analyze_template", uuid4(), "running")
+    other_kind = add_job(new_uow, "generate_report", subject, "pending")
+    with new_uow() as uow:
+        uow.jobs.add_if_new(pending)
+        assert uow.jobs.stop("analyze_template", subject) is True
+        uow.commit()
+
+    assert job_state(new_uow, running) == ("dead", "STOPPED")
+    assert job_state(new_uow, pending) == ("dead", "STOPPED")
+    assert job_state(new_uow, other_subject) == ("running", None)
+    assert job_state(new_uow, other_kind) == ("pending", None)
+    with new_uow() as uow:
+        stopped = uow.jobs.get(running.id)
+    assert stopped is not None and (stopped.locked_by, stopped.locked_until) == (None, None)
+
+
+def test_stopping_changes_nothing_for_finished_jobs_or_no_job(new_uow: NewUow) -> None:
+    subject = uuid4()
+    done = add_job(new_uow, "generate_report", subject, "done")
+
+    with new_uow() as uow:
+        assert uow.jobs.stop("generate_report", subject) is False
+        assert uow.jobs.stop("generate_report", uuid4()) is False
+        uow.commit()
+
+    assert job_state(new_uow, done) == ("done", None)
+
+
+def test_a_stopped_job_is_no_longer_held_and_its_old_worker_cannot_change_it(
+    new_uow: NewUow,
+) -> None:
+    job = add_job(new_uow, "analyze_template", uuid4(), "running")
+    with new_uow() as uow:
+        assert uow.jobs.is_held(job.id, "worker-1") is True
+        assert uow.jobs.is_held(job.id, "worker-2") is False
+        assert uow.jobs.is_held(uuid4(), "worker-1") is False
+        assert uow.jobs.stop("analyze_template", job.subject_id) is True
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.jobs.is_held(job.id, "worker-1") is False
+        assert uow.jobs.lock_held(job.id, "worker-1") is False
+        assert uow.jobs.mark_dead(job.id, "worker-1", "INTERNAL") is False  # the lease is gone
+        uow.commit()
+    assert job_state(new_uow, job) == ("dead", "STOPPED")
+
+
+def test_a_stop_waits_for_the_save_that_holds_the_job_lock(new_uow: NewUow) -> None:
+    job = add_job(new_uow, "analyze_template", uuid4(), "running")
+    stop_returned = threading.Event()
+    results: list[bool] = []
+
+    def stop() -> None:
+        with new_uow() as uow:
+            results.append(uow.jobs.stop("analyze_template", job.subject_id))
+            uow.commit()
+        stop_returned.set()
+
+    with new_uow() as saver:
+        assert saver.jobs.lock_held(job.id, "worker-1") is True  # the worker starts its save
+        thread = threading.Thread(target=stop)
+        thread.start()
+        assert not stop_returned.wait(0.5)  # the stop waits for the row lock
+        saver.commit()
+    thread.join(10)
+
+    assert stop_returned.is_set() and results == [True]
+    assert job_state(new_uow, job) == ("dead", "STOPPED")
+
+
+def test_a_save_that_starts_after_a_committed_stop_finds_the_lease_gone(new_uow: NewUow) -> None:
+    job = add_job(new_uow, "analyze_template", uuid4(), "running")
+
+    with new_uow() as old_run:  # the old run's transaction is open while its model call ends
+        with new_uow() as stopper:
+            assert stopper.jobs.stop("analyze_template", job.subject_id) is True
+            stopper.commit()
+        assert old_run.jobs.lock_held(job.id, "worker-1") is False
+
+
+def test_a_stop_between_the_load_and_the_first_save_of_a_report_is_not_undone(
+    new_uow: NewUow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, _, _, report = seed_position_tree(new_uow)
+    with new_uow() as uow:
+        uow.template_versions.add(make_version(active=True))
+        uow.commit()
+    job = add_job(new_uow, "generate_report", report.id, "running")
+    real_get_active = SqlTemplateVersionRepository.get_active
+
+    def stop_then_get_active(self: SqlTemplateVersionRepository) -> TemplateVersion | None:
+        ReportStopService(new_uow).stop(report.id)  # the worker has loaded the report by now
+        return real_get_active(self)
+
+    monkeypatch.setattr(SqlTemplateVersionRepository, "get_active", stop_then_get_active)
+    # No files and no model: the run must end before it needs them.
+    handler = GenerateReportHandler(new_uow, None, None)  # type: ignore[arg-type]
+
+    handler.handle(job, WorkerContext(worker_id="worker-1"))
+
+    with new_uow() as uow:
+        saved = uow.reports.get(report.id)
+    assert saved is not None
+    assert (saved.status, saved.error_code) == ("failed", "STOPPED")
+
+
+# Name and description.
+
+
+def test_the_details_are_written_alone_and_not_for_a_deleted_version(new_uow: NewUow) -> None:
+    version_id = _add_version(new_uow, "analyzing")
+    with new_uow() as uow:
+        assert uow.template_versions.update_details(version_id, "Board report", "For the board")
+        uow.commit()
+
+    with new_uow() as uow:
+        saved = uow.template_versions.get(version_id)
+        assert saved is not None
+        assert (saved.name, saved.description, saved.status) == (
+            "Board report",
+            "For the board",
+            "analyzing",
+        )
+        assert uow.template_versions.update_details(version_id, None, None) is True
+        assert uow.template_versions.update_details(uuid4(), "x", "y") is False
+        uow.commit()
+    with new_uow() as uow:
+        cleared = uow.template_versions.get(version_id)
+        assert cleared is not None and (cleared.name, cleared.description) == (None, None)
+        assert uow.template_versions.discard(version_id) is True
+        assert uow.template_versions.update_details(version_id, "x", "y") is False
+        uow.commit()
+
+
+def test_clearing_the_details_stores_sql_null(new_uow: NewUow, app_engine: Engine) -> None:
+    version_id = _add_version(new_uow, "analyzing")
+    with new_uow() as uow:
+        uow.template_versions.update_details(version_id, "Name", "Text")
+        uow.template_versions.update_details(version_id, None, None)
+        uow.commit()
+
+    with app_engine.connect() as connection:
+        empty = connection.execute(
+            text(
+                "SELECT name IS NULL AND description IS NULL FROM template_versions WHERE id = :i"
+            ),
+            {"i": version_id},
+        ).scalar_one()
+    assert empty is True
+
+
+def test_a_discarded_version_loses_its_name_and_description(new_uow: NewUow) -> None:
+    version_id = _add_version(new_uow, "failed")
+    with new_uow() as uow:
+        uow.template_versions.update_details(version_id, "Name", "Text")
+        uow.commit()
+
+    with new_uow() as uow:
+        assert uow.template_versions.discard(version_id) is True
+        uow.commit()
+
+    with new_uow() as uow:
+        saved = uow.template_versions.get(version_id)
+    assert saved is not None and (saved.name, saved.description) == (None, None)
+
+
+def test_a_rename_made_during_a_confirm_is_not_overwritten_by_the_confirm(
+    new_uow: NewUow,
+) -> None:
+    """`update` writes the version as it was loaded, so it must leave out the name and the
+    description. Only `update_details` writes them."""
+    version = make_version(status="pending_review")
+    version.name = "First name"
+    with new_uow() as uow:
+        uow.template_versions.add(version)
+        uow.commit()
+
+    with new_uow() as confirm:
+        loaded = confirm.template_versions.get(version.id)  # loaded with the first name
+        assert loaded is not None
+        with new_uow() as editor:
+            assert editor.template_versions.update_details(version.id, "Renamed", "Text")
+            editor.commit()
+        assert confirm.template_versions.transition(version.id, ["pending_review"], "confirmed")
+        loaded.status, loaded.number = "confirmed", 1
+        confirm.template_versions.update(loaded)  # the whole entity, as `confirm` does
+        confirm.commit()
+
+    with new_uow() as uow:
+        saved = uow.template_versions.get(version.id)
+    assert saved is not None
+    assert (saved.status, saved.name, saved.description) == ("confirmed", "Renamed", "Text")
+
+
+def test_the_migration_added_two_nullable_text_columns(app_engine: Engine) -> None:
+    with app_engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'template_versions' AND column_name IN ('name', 'description')"
+                " ORDER BY column_name"
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        ("description", "text", "YES"),
+        ("name", "text", "YES"),
+    ]

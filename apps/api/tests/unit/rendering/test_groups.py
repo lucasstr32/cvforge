@@ -147,7 +147,8 @@ def _render(tmap: TemplateMap, companies: list[dict[str, Any]]) -> list[str]:
 
 
 def test_every_company_gets_its_company_line_even_with_a_single_position() -> None:
-    # The company line, then its positions below it. The single_child variant is not used.
+    # The company line, then its positions below it. Zeta has one position, but its company date
+    # (2020) is not in the one-line layout, so it would be lost: the default layout is used.
     tmap = _map(sort_by="since")
     companies = [_company("Acme", "2015", "Dev", "Lead", "Head"), _company("Zeta", "2020", "CTO")]
     assert _render(tmap, companies) == [
@@ -175,13 +176,21 @@ def _names(texts: list[str]) -> list[str]:
 
 
 def test_oldest_first_is_the_default_and_undated_items_go_last() -> None:
-    companies = [_company("B", "2020", "x"), _company("U", None, "x"), _company("A", "2010", "x")]
+    companies = [
+        _company("B", "2020", "x"),
+        _company("U", None, "x", "y"),
+        _company("A", "2010", "x"),
+    ]
     texts = _render(_map(sort_by="since"), companies)
     assert _names(texts) == ["A", "B", "U"]
 
 
 def test_newest_first_reverses_the_dated_items() -> None:
-    companies = [_company("B", "2020", "x"), _company("U", None, "x"), _company("A", "2010", "x")]
+    companies = [
+        _company("B", "2020", "x"),
+        _company("U", None, "x", "y"),
+        _company("A", "2010", "x"),
+    ]
     texts = _render(_map(sort_by="since", sort="newest_first"), companies)
     assert _names(texts) == ["B", "A", "U"]
 
@@ -378,3 +387,275 @@ def test_a_group_that_spans_a_table_is_an_error() -> None:
             tmap, elements, RenderValues({"company": [{"company": _text_value("A")}]}, {})
         )
     assert info.value.code == "unsupported_group_content"
+
+
+# --- several lines in one value --------------------------------------------------------------
+
+POINTS = "First\nSecond\nThird"
+
+
+def _points_map() -> TemplateMap:
+    return TemplateMap(
+        map_version=1,
+        blocks=[_other("b0", "static"), _line("b1", "[X]", "points"), _other("b2", "static")],
+        fields=[_field("points", None)],
+        groups=[],
+        warnings=[],
+    )
+
+
+def test_a_value_with_several_lines_becomes_one_paragraph_per_line_in_place() -> None:
+    root, elements = _template(
+        [("b0", "static", "Top"), ("b1", "line", "[X]"), ("b2", "static", "End")]
+    )
+    render_blocks(_points_map(), elements, RenderValues({"points": _text_value(POINTS)}, {}))
+    assert _texts(root) == ["Top", "First", "Second", "Third", "End"]
+
+
+def test_the_paragraphs_of_a_value_stay_in_a_table_cell_and_a_removed_line_still_goes() -> None:
+    root, elements = _template(
+        [("b0", "static", "Top"), ("b1", "line", "[X]"), ("b2", "static", "End")],
+        wrap="<w:tbl><w:tr><w:tc>{}</w:tc></w:tr></w:tbl>",
+    )
+    render_blocks(_points_map(), elements, RenderValues({"points": _text_value(POINTS)}, {}))
+    cell = root.find(f".//{{{W}}}tc")
+    assert cell is not None
+    assert [_text(p) for p in cell.findall(f"{{{W}}}p")] == [
+        "Top",
+        "First",
+        "Second",
+        "Third",
+        "End",
+    ]
+
+    root, elements = _template(
+        [("b0", "static", "Top"), ("b1", "line", "[X]"), ("b2", "static", "End")],
+        wrap="<w:tbl><w:tr><w:tc>{}</w:tc></w:tr></w:tbl>",
+    )
+    render_blocks(_points_map(), elements, RenderValues({}, {}))
+    cell = root.find(f".//{{{W}}}tc")
+    assert cell is not None
+    assert [_text(p) for p in cell.findall(f"{{{W}}}p")] == ["Top", "End"]
+
+
+def test_only_the_first_paragraph_of_a_value_gets_the_element_bookmark() -> None:
+    root, elements = _template(
+        [("b0", "static", "Top"), ("b1", "line", "[X]"), ("b2", "static", "End")]
+    )
+    render_blocks(_points_map(), elements, RenderValues({"points": _text_value(POINTS)}, {}), 1)
+    marked = [p for p in root.iter(f"{{{W}}}p") if p.find(f"{{{W}}}bookmarkStart") is not None]
+    assert [_text(p) for p in marked] == ["First"]
+
+
+def test_the_lines_of_an_item_value_split_inside_a_group_too() -> None:
+    root, elements = _template(PARAGRAPHS)
+    render_blocks(
+        _map(sort_by="since"),
+        elements,
+        RenderValues({"company": [_company(POINTS, "2015", "Dev")]}, {}),
+    )
+    assert _texts(root)[:5] == ["Career", "Company: First", "Second", "Third", "Position: Dev"]
+
+
+# --- one line for a company with one position ------------------------------------------------
+
+# b0 heading, b1 company line, b2 position line, b3 separator, b4 the one-line layout with the
+# position's date, b5 end.
+ONE_LINE_PARAGRAPHS = [
+    ("b0", "static", "Career"),
+    ("b1", "line", "Company: [C]"),
+    ("b2", "line", "Position: [T]"),
+    ("b3", "static", "--"),
+    ("b4", "line", "[C2] as [T2] ([D2])"),
+    ("b5", "static", "End"),
+]
+
+
+def _one_line_map(*, with_layout: bool = True, layout_date: bool = True) -> TemplateMap:
+    slots = [
+        Slot(run=0, placeholder="[C2]", field="company"),
+        Slot(run=0, placeholder="[T2]", field="title"),
+    ]
+    if layout_date:
+        slots.append(Slot(run=0, placeholder="[D2]", field="period"))
+    blocks = [
+        _other("b0", "static"),
+        _line("b1", "[C]", "company"),
+        _line("b2", "[T]", "title"),
+        _other("b3", "static"),
+        BlockEntry(id="b4", role="line", slots=slots, applies_to=None),
+        _other("b5", "static"),
+    ]
+    fields = [
+        _field("name", None),  # a root field: never part of the check
+        _field("company", "company"),
+        _field("since", "company", "date_year"),
+        _field("about", "company"),
+        _field("title", "position"),
+        _field("period", "position", "date_year"),
+        _field("notes", "position"),
+    ]
+    variants = [Variant(rule="default", first="b1", last="b3")]
+    if with_layout:
+        variants.append(Variant(rule="single_child", first="b4", last="b4"))
+    groups = [
+        Group(
+            key="company",
+            label="Company",
+            parent=None,
+            heading="b0",
+            first="b1",
+            last="b4",
+            variants=variants,
+            when_empty="remove_section",
+            sort_by=None,
+            sort="as_in_cv",
+        ),
+        Group(
+            key="position",
+            label="Position",
+            parent="company",
+            heading=None,
+            first="b2",
+            last="b2",
+            variants=[Variant(rule="default", first="b2", last="b2")],
+            when_empty="remove_section",
+            sort_by=None,
+            sort="as_in_cv",
+        ),
+    ]
+    return TemplateMap(map_version=1, blocks=blocks, fields=fields, groups=groups, warnings=[])
+
+
+def _job(title: str, start: str | None = "2015", **more: Any) -> dict[str, Any]:
+    return {"title": _text_value(title), "period": _year(start), **more}
+
+
+def _firm(name: str, since: str | None, *positions: dict[str, Any], **more: Any) -> dict[str, Any]:
+    return {
+        "company": _text_value(name),
+        "since": _year(since),
+        "position": list(positions),
+        **more,
+    }
+
+
+def _render_one_line(tmap: TemplateMap, *companies: dict[str, Any]) -> list[str]:
+    root, elements = _template(ONE_LINE_PARAGRAPHS)
+    cv = {"name": _text_value("Ana Sample"), "company": list(companies)}
+    render_blocks(tmap, elements, RenderValues(cv, {}))
+    return _texts(root)
+
+
+def test_a_company_with_one_position_uses_the_one_line_layout() -> None:
+    texts = _render_one_line(_one_line_map(), _firm("Acme", "2015", _job("Dev")))
+    assert texts == ["Career", "Acme as Dev (2015)", "End"]
+
+
+def test_each_company_picks_its_own_layout() -> None:
+    texts = _render_one_line(
+        _one_line_map(),
+        _firm("Acme", "2015", _job("Dev")),
+        _firm("Zeta", "2010", _job("CTO", "2010"), _job("Dev", "2012")),
+    )
+    assert texts == [
+        "Career",
+        "Acme as Dev (2015)",
+        "Company: Zeta",
+        "Position: CTO",
+        "Position: Dev",
+        "--",
+        "End",
+    ]
+
+
+@pytest.mark.parametrize(
+    "company",
+    [
+        # A company description or a position text has no place in the one-line layout.
+        _firm("Acme", "2015", _job("Dev"), about=_text_value("What it does")),
+        _firm("Acme", "2015", _job("Dev", notes=_text_value("Did things"))),
+        # The company date differs from the position date, so it would be lost.
+        _firm("Acme", "2010", _job("Dev", "2015")),
+        # Two positions.
+        _firm("Acme", "2015", _job("Dev"), _job("Lead", "2018")),
+    ],
+)
+def test_the_default_layout_is_used_when_something_would_be_lost(company: dict[str, Any]) -> None:
+    texts = _render_one_line(_one_line_map(), company)
+    assert texts[1] == "Company: Acme"
+    assert "Acme as Dev (2015)" not in texts
+
+
+def test_values_that_are_not_found_do_not_stop_the_one_line_layout() -> None:
+    company = _firm(
+        "Acme",
+        "2015",
+        _job("Dev", notes={"value": None, "status": "not_in_cv"}),
+        about={"value": "  ", "status": "found"},
+    )
+    assert _render_one_line(_one_line_map(), company)[1] == "Acme as Dev (2015)"
+
+
+def test_a_company_date_that_the_layout_shows_through_the_position_may_be_left_out() -> None:
+    texts = _render_one_line(_one_line_map(), _firm("Acme", None, _job("Dev")))
+    assert texts[1] == "Acme as Dev (2015)"
+
+
+def test_a_template_without_the_one_line_layout_gives_the_default_result() -> None:
+    texts = _render_one_line(_one_line_map(with_layout=False), _firm("Acme", "2015", _job("Dev")))
+    assert texts == ["Career", "Company: Acme", "Position: Dev", "--", "End"]
+
+
+def test_the_one_line_layout_is_not_used_when_its_date_is_not_the_companys() -> None:
+    # The layout shows no date, and the company date is found: it would be lost.
+    texts = _render_one_line(_one_line_map(layout_date=False), _firm("Acme", "2015", _job("Dev")))
+    assert texts[1] == "Company: Acme"
+
+
+def test_a_position_with_items_of_its_own_uses_the_default_layout() -> None:
+    paragraphs = [*ONE_LINE_PARAGRAPHS[:3], ("b2t", "line", "Task: [K]"), *ONE_LINE_PARAGRAPHS[3:]]
+    tmap = _one_line_map()
+    blocks = [*tmap.blocks[:3], _line("b2t", "[K]", "task"), *tmap.blocks[3:]]
+    company, position = tmap.groups
+    position = position.model_copy(
+        update={
+            "last": "b2t",
+            "variants": [Variant(rule="default", first="b2", last="b2t")],
+        }
+    )
+    task = Group(
+        key="tasks",
+        label="Tasks",
+        parent="position",
+        heading=None,
+        first="b2t",
+        last="b2t",
+        variants=[Variant(rule="default", first="b2t", last="b2t")],
+        when_empty="remove_section",
+        sort_by=None,
+        sort="as_in_cv",
+    )
+    tmap = tmap.model_copy(
+        update={
+            "blocks": blocks,
+            "fields": [*tmap.fields, _field("task", "tasks")],
+            "groups": [company, position, task],
+        }
+    )
+
+    def render(tasks: list[dict[str, Any]]) -> list[str]:
+        root, elements = _template(paragraphs)
+        company = _firm("Acme", "2015", _job("Dev", tasks=tasks))
+        render_blocks(tmap, elements, RenderValues({"company": [company]}, {}))
+        return _texts(root)
+
+    assert render([]) == ["Career", "Acme as Dev (2015)", "End"]
+    assert render([{"task": _text_value("Built it")}]) == [
+        "Career",
+        "Company: Acme",
+        "Position: Dev",
+        "Task: Built it",
+        "--",
+        "End",
+    ]

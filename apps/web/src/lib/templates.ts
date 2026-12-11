@@ -3,6 +3,8 @@
  * an upload, the choices a Manager makes, and the plain-language texts. No server-only code
  * here: the browser uses this file. The API checks everything again.
  */
+import { readableDay, readableMinute } from "./dates";
+
 export const MAX_TEMPLATE_BYTES = 5 * 1024 * 1024;
 
 export type WhenMissing = "remove_line" | "keep_label_blank";
@@ -34,25 +36,127 @@ export type ReviewTree = {
 export type TemplateReview = {
   id: string;
   status: string;
-  /** An error code when the analysis failed. */
+  /** An error code when the analysis failed, or STOPPED when the user stopped it. */
   note: string | null;
+  /** What the Manager called it, if anything. */
+  name: string | null;
+  description: string | null;
+  /** Null until the template is confirmed. */
+  number: number | null;
   /** Null until the analysis has finished. */
   tree: ReviewTree | null;
 };
 
-/** One row of the versions table: a confirmed version. */
+/** One template of the list: a confirmed version, or one that is not finished. */
 export type TemplateVersion = {
   id: string;
   number: number | null;
   status: string;
+  /** An error code when the analysis failed, or STOPPED when the user stopped it. */
   note: string | null;
-  /** The sign-in object id of the person: no names are stored. */
-  uploaded_by: string;
+  /** What the Manager called it, and a short description. Either may be missing. */
+  name: string | null;
+  description: string | null;
+  /** An email, or null when the account no longer exists. */
+  uploaded_by: string | null;
   uploaded_at: string | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
   in_use: boolean;
 };
+
+/** The longest name and description the API takes. */
+export const NAME_MAX = 80;
+export const DESCRIPTION_MAX = 200;
+
+/** The note of a template whose analysis the user stopped. It is `failed`, but not a failure. */
+export const STOPPED = "STOPPED";
+
+export const isStoppedTemplate = (v: { status: string; note: string | null }) =>
+  v.status === "failed" && v.note === STOPPED;
+
+export type TemplateState = {
+  kind: "in_use" | "ready" | "analysing" | "failed" | "stopped" | "not_in_use";
+  /** The extra badge class, empty for the neutral look. */
+  badge: string;
+  text: string;
+};
+
+/** The one state a version is shown in: a badge look and its words. */
+export function stateOf(v: {
+  status: string;
+  note: string | null;
+  in_use: boolean;
+}): TemplateState {
+  if (v.status === "confirmed")
+    return v.in_use
+      ? { kind: "in_use", badge: "badgeBrand", text: "In use" }
+      : { kind: "not_in_use", badge: "", text: "Not in use" };
+  if (v.status === "analyzing")
+    return { kind: "analysing", badge: "", text: "Analysing…" };
+  if (v.status === "pending_review")
+    return { kind: "ready", badge: "badgeReady", text: "Ready to review" };
+  if (isStoppedTemplate(v))
+    return { kind: "stopped", badge: "", text: "Stopped" };
+  return { kind: "failed", badge: "badgeFailed", text: "Couldn't be read" };
+}
+
+/** The version in use first, then the others, the newest upload first. */
+export function orderVersions<
+  T extends { in_use: boolean; uploaded_at: string | null },
+>(versions: T[]): T[] {
+  return [...versions].sort((a, b) => {
+    if (a.in_use !== b.in_use) return a.in_use ? -1 : 1;
+    return (b.uploaded_at ?? "").localeCompare(a.uploaded_at ?? "");
+  });
+}
+
+/** Splits the list: the templates that can be reviewed or used, and those that could not be analysed. */
+export function splitVersions<
+  T extends { status: string; note: string | null; in_use: boolean },
+>(versions: T[]): { reviewable: T[]; unanalysed: T[] } {
+  const unanalysed = versions.filter((v) => {
+    const { kind } = stateOf(v);
+    return kind === "failed" || kind === "stopped";
+  });
+  return {
+    reviewable: versions.filter((v) => !unanalysed.includes(v)),
+    unanalysed,
+  };
+}
+
+/**
+ * What to call a template: its name, else "Version N", else the minute it was uploaded.
+ * The version number is shown next to the name by the pages, not here.
+ */
+export function templateTitle(v: {
+  name: string | null;
+  number: number | null;
+  uploaded_at?: string | null;
+}): string {
+  if (v.name) return v.name;
+  if (v.number !== null) return `Version ${v.number}`;
+  return v.uploaded_at
+    ? `Template uploaded ${minuteOf(v.uploaded_at)}`
+    : "This template";
+}
+
+/**
+ * One template named inside a sentence or a label: "Sales (version 3)", "Sales", "version 3",
+ * or "the template uploaded <minute>" when it has neither a name nor a number.
+ */
+export function templateRef(v: {
+  name: string | null;
+  number: number | null;
+  uploaded_at?: string | null;
+}): string {
+  if (v.name)
+    return v.number === null ? v.name : `${v.name} (version ${v.number})`;
+  if (v.number !== null) return `version ${v.number}`;
+  return v.uploaded_at
+    ? `the template uploaded ${minuteOf(v.uploaded_at)}`
+    : "this template";
+}
 
 /** What the Manager has chosen, by key. It starts as the analyzer's suggestion. */
 export type Choices = {
@@ -124,31 +228,64 @@ export function changesFrom(
   return { fields, sections };
 }
 
-/** The labels that disappear from a report when the CV has nothing for them. */
-export function whatWillBeRemoved(
-  tree: ReviewTree,
-  choices: Choices,
-): { fields: string[]; sections: string[] } {
-  return {
-    fields: allFields(tree)
-      .filter((f) => choices.fields[f.key] === "remove_line")
-      .map((f) => f.label),
-    sections: allSections(tree.sections)
-      .filter((s) => choices.sections[s.key] === "remove_section")
-      .map((s) => s.label),
-  };
+/** Values that every report has, so there is nothing to choose for them. */
+const ALWAYS_FILLED = new Set([
+  "position.job_title",
+  "position.hiring_company",
+  "system.report_date",
+]);
+
+export const isAlwaysFilled = (field: ReviewField): boolean =>
+  ALWAYS_FILLED.has(field.source);
+
+/** The fields that never need a choice, from anywhere in the tree. */
+export const alwaysFilled = (tree: ReviewTree): ReviewField[] =>
+  allFields(tree).filter(isAlwaysFilled);
+
+/** How many choices differ from the suggestion. */
+export function changeCount(tree: ReviewTree, choices: Choices): number {
+  const { fields, sections } = changesFrom(tree, choices);
+  return Object.keys(fields).length + Object.keys(sections).length;
 }
 
-/**
- * The last characters of an id, enough to tell two people apart in a table. The end, because
- * the local sign-in ids all start the same way.
- */
-export const shortId = (id: string | null): string =>
-  id === null ? "–" : id.slice(-8);
+export type Selected = {
+  key: string;
+  label: string;
+  /** What happens when a CV has no value for it; null when it always has one. */
+  outcome: "hidden" | "blank" | null;
+  kind: "field" | "section";
+};
 
-/** A date as YYYY-MM-DD in UTC, so every viewer sees the same day. */
+/** What is known about one element, by its key: a click in the document gives only that. */
+export function elementOf(
+  tree: ReviewTree,
+  choices: Choices,
+  key: string | null,
+): Selected | null {
+  const section = allSections(tree.sections).find((s) => s.key === key);
+  if (section) {
+    const hidden = choices.sections[section.key] === "remove_section";
+    const outcome = hidden ? "hidden" : "blank";
+    return { key: section.key, label: section.label, outcome, kind: "section" };
+  }
+  const field = allFields(tree).find((f) => f.key === key);
+  if (!field) return null;
+  const hidden = choices.fields[field.key] === "remove_line";
+  const outcome = isAlwaysFilled(field) ? null : hidden ? "hidden" : "blank";
+  return { key: field.key, label: field.label, outcome, kind: "field" };
+}
+
+/** Who did something: their email, as accounts have no name. */
+export const personOf = (email: string | null): string =>
+  email ?? "a deleted account";
+
+/** A date and time in UTC, to tell apart two uploads of the same day. */
+export const minuteOf = (iso: string | null): string =>
+  iso === null ? "–" : readableMinute(iso);
+
+/** A day in UTC, so every viewer sees the same day. */
 export const dayOf = (iso: string | null): string =>
-  iso === null ? "–" : iso.slice(0, 10);
+  iso === null ? "–" : readableDay(iso);
 
 const SOURCES: Record<string, string> = {
   cv: "From the CV",
@@ -187,12 +324,19 @@ const MESSAGES: Record<string, string> = {
     "The AI service is unavailable. Please try again later; if it persists, contact support.",
   AI_REJECTED_CONTENT:
     "The AI service declined to process this template. Please check the file.",
-  INVALID_STATE:
-    "This template was already confirmed or cancelled. Reload the page.",
+  INVALID_STATE: "This template is in use or has changed. Reload the page.",
+  INVALID_INPUT: `The name can have up to ${NAME_MAX} characters and the description up to ${DESCRIPTION_MAX}.`,
   NOT_FOUND: "We couldn't find that template. Go back and try again.",
   FORBIDDEN: "Your role doesn't allow this action.",
   UNAUTHENTICATED: "Your session has ended. Sign in again.",
 };
+
+/** The same for "Stop": the analysis is no longer running, so there is nothing to stop. */
+export function stopTemplateMessage(code: string | null | undefined): string {
+  if (code === "INVALID_STATE")
+    return "This analysis has already finished. Refresh the page.";
+  return templateMessage(code);
+}
 
 export function templateMessage(code: string | null | undefined): string {
   return (code != null && MESSAGES[code]) || GENERIC_MESSAGE;

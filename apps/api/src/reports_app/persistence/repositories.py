@@ -3,7 +3,8 @@ business rules, no commits (the unit of work commits).
 
 Mapping rule: a dataclass and its table share field names. On insert, a `None` field is left
 out so the column default applies (server timestamps, status defaults). On update every field
-is written, except `id` and `created_at`.
+is written as loaded, except those in `not_updated`. So where another user can change a row at
+the same time, take its lock first (`transition`) and load it after.
 """
 
 from collections.abc import Sequence
@@ -12,7 +13,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, null, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -57,6 +58,7 @@ class _SqlRepository[E]:
 
     row_cls: type[Any]
     entity_cls: type[E]
+    not_updated: frozenset[str] = frozenset({"id", "created_at"})
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -74,7 +76,7 @@ class _SqlRepository[E]:
         if row is None:
             raise LookupError(f"{self.row_cls.__name__} to update was not found")
         for name, value in asdict(entity).items():  # type: ignore[call-overload]
-            if name not in ("id", "created_at"):
+            if name not in self.not_updated:
                 setattr(row, name, value)
         self._session.flush()
 
@@ -82,6 +84,9 @@ class _SqlRepository[E]:
 class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
     row_cls = models.TemplateVersion
     entity_cls = entities.TemplateVersion
+    # Only `update_details` writes the name and description, so a confirm or a switch that
+    # loaded the version earlier cannot undo a rename.
+    not_updated = _SqlRepository.not_updated | {"name", "description"}
 
     def get_active(self) -> entities.TemplateVersion | None:
         row = self._session.scalars(
@@ -93,11 +98,12 @@ class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
         highest = self._session.scalar(select(func.max(models.TemplateVersion.number)))
         return highest or 0
 
-    def list_confirmed(self) -> list[entities.TemplateVersion]:
+    def list_existing(self) -> list[entities.TemplateVersion]:
+        version = models.TemplateVersion
         rows = self._session.scalars(
-            select(models.TemplateVersion)
-            .filter_by(status="confirmed")
-            .order_by(models.TemplateVersion.number.desc())
+            select(version)
+            .where(version.status != "cancelled")
+            .order_by(version.number.desc().nulls_first(), version.created_at.desc())
         )
         return [_to_entity(self.entity_cls, row) for row in rows]
 
@@ -111,6 +117,36 @@ class SqlTemplateVersionRepository(_SqlRepository[entities.TemplateVersion]):
                 models.TemplateVersion.status.in_(from_statuses),
             )
             .values(status=to, **values)
+        )
+        return bool(result.rowcount == 1)  # type: ignore[attr-defined]
+
+    def discard(self, id: UUID) -> bool:
+        version = models.TemplateVersion
+        result = self._session.execute(
+            update(version)
+            .where(version.id == id, version.status != "cancelled", ~version.is_active)
+            # null() is SQL NULL: None would be saved as a JSON null.
+            .values(
+                status="cancelled",
+                template_map=null(),
+                extraction_schema=null(),
+                analysis_warnings=null(),
+                name=null(),
+                description=null(),
+            )
+        )
+        return bool(result.rowcount == 1)  # type: ignore[attr-defined]
+
+    def update_details(self, id: UUID, name: str | None, description: str | None) -> bool:
+        version = models.TemplateVersion
+        result = self._session.execute(
+            update(version)
+            .where(version.id == id, version.status != "cancelled")
+            # null() is SQL NULL, as in `discard`.
+            .values(
+                name=null() if name is None else name,
+                description=null() if description is None else description,
+            )
         )
         return bool(result.rowcount == 1)  # type: ignore[attr-defined]
 
@@ -335,6 +371,34 @@ class SqlJobRepository:
             .values(state="dead", locked_until=None, last_error_code=error_code)
         )
         return bool(result.rowcount == 1)  # type: ignore[attr-defined]
+
+    def stop(self, kind: str, subject_id: UUID) -> bool:
+        result = self._session.execute(
+            update(models.Job)
+            .where(
+                models.Job.kind == kind,
+                models.Job.subject_id == subject_id,
+                models.Job.state.in_(("pending", "running")),
+            )
+            .values(state="dead", locked_by=None, locked_until=None, last_error_code="STOPPED")
+        )
+        return bool(result.rowcount > 0)  # type: ignore[attr-defined]
+
+    def is_held(self, job_id: UUID, worker_id: str) -> bool:
+        return self._session.scalar(self._held(job_id, worker_id)) is not None
+
+    def lock_held(self, job_id: UUID, worker_id: str) -> bool:
+        # FOR UPDATE: after waiting for a stop that is committing, the row is checked again and
+        # no longer matches.
+        return self._session.scalar(self._held(job_id, worker_id).with_for_update()) is not None
+
+    @staticmethod
+    def _held(job_id: UUID, worker_id: str) -> Any:
+        return select(models.Job.id).where(
+            models.Job.id == job_id,
+            models.Job.state == "running",
+            models.Job.locked_by == worker_id,
+        )
 
 
 class SqlAuditRepository:

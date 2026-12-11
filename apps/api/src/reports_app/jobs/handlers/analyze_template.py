@@ -6,8 +6,9 @@ docs/error-handling.md. A busy model is `Retryable`; everything else known is `F
 when the job is dead `give_up` marks the version `failed` with the code in `note`. Nothing from
 the template is put in an error or a log line.
 
-Every status change is a compare-and-set from `analyzing`, so a version the Manager cancelled
-while the model was working stays cancelled.
+Every status change is a compare-and-set from `analyzing`, so a version the Manager deleted
+while the model was working stays deleted. The result is saved only while this run still holds
+its job's lease: a stopped analysis saves nothing.
 """
 
 from collections.abc import Callable
@@ -55,7 +56,7 @@ class AnalyzeTemplateHandler:
     def handle(self, job: Job, ctx: WorkerContext) -> None:
         blob_key = self._blob_key_if_analyzing(job.subject_id)
         if blob_key is None:
-            return  # cancelled, or already analyzed
+            return  # deleted, or already analyzed
         with self._store.open(blob_key) as stream:
             docx = stream.read()
         try:
@@ -73,7 +74,12 @@ class AnalyzeTemplateHandler:
         except UnsafeDocxError:
             raise Fatal("TEMPLATE_REJECTED") from None
         with self._new_uow() as uow:
-            # Misses, and changes nothing, if the version was cancelled while the model worked.
+            # First, and the row stays locked: a stop that comes later waits for this save. If
+            # the job was stopped, this run saves nothing, so an old run can never finish a
+            # version that was started again with a new job.
+            if not uow.jobs.lock_held(job.id, ctx.worker_id):
+                return
+            # Misses, and changes nothing, if the version was deleted while the model worked.
             uow.template_versions.transition(
                 job.subject_id,
                 ("analyzing",),

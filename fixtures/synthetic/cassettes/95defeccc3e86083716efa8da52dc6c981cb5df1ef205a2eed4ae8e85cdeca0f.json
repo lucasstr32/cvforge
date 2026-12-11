@@ -1,0 +1,137 @@
+{
+  "data": {
+    "availability": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "birth_year": {
+      "end": "1986",
+      "ongoing": false,
+      "start": "1986",
+      "status": "found"
+    },
+    "board_roles": [],
+    "candidate_count": 1,
+    "candidate_name": {
+      "status": "found",
+      "value": "Pat Ejemplo"
+    },
+    "career": [
+      {
+        "career_company_date_range": {
+          "end": null,
+          "ongoing": true,
+          "start": "2018",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Villa Ficticia"
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Distribuidora Ficticia"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": null,
+              "ongoing": true,
+              "start": "2018",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Operations Manager"
+            }
+          }
+        ]
+      },
+      {
+        "career_company_date_range": {
+          "end": "2018",
+          "ongoing": false,
+          "start": "2010",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Ciudad Capital"
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Comercial Imaginaria"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2018",
+              "ongoing": false,
+              "start": "2010",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Logistics Coordinator"
+            }
+          }
+        ]
+      }
+    ],
+    "certifications": [],
+    "current_employer": {
+      "status": "found",
+      "value": "Distribuidora Ficticia"
+    },
+    "current_role": {
+      "status": "found",
+      "value": "Operations Manager"
+    },
+    "driving_licence": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "education": [
+      {
+        "education_date": {
+          "end": "2009",
+          "ongoing": false,
+          "start": "2009",
+          "status": "found"
+        },
+        "education_item": {
+          "status": "found",
+          "value": "Bachelor's Degree in Business Administration, University of Norlandia"
+        }
+      }
+    ],
+    "education_level": {
+      "status": "found",
+      "value": "Bachelor's Degree in Business Administration"
+    },
+    "family_status": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "is_cv": true,
+    "languages": {
+      "status": "found",
+      "value": "Spanish (native), English (advanced)"
+    },
+    "notice_period": {
+      "status": "not_in_cv",
+      "value": null
+    },
+    "publications": [],
+    "residence": {
+      "status": "found",
+      "value": "Villa Ficticia, Norlandia"
+    }
+  },
+  "request_id": "FWgca-qML9v0z7IPjpOfuAQ",
+  "usage": {
+    "input_tokens": 1025,
+    "output_tokens": 938,
+    "total_tokens": 1963
+  }
+}

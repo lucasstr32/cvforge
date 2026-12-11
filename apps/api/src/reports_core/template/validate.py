@@ -10,12 +10,13 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from reports_core.template.outline import Block, Outline
-from reports_core.template.template_map import Field, Group, Slot, TemplateMap
+from reports_core.template.template_map import BlockEntry, Field, Group, Slot, TemplateMap
 
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _MASK = re.compile(r"XXXX(-XX)?")
 _YEAR_MASK = re.compile(r"XXXX(?!-XX)")
 _MAX_PARSE_ERRORS = 5
+Span = tuple[int, int]  # a start and an end: of blocks, or of characters in a run
 _RESERVED_KEYS = {"is_cv", "candidate_count"}  # the extraction schema's own root properties
 
 
@@ -91,7 +92,84 @@ def fit_sort_by(m: TemplateMap) -> TemplateMap:
     return m.model_copy(update={"groups": groups})
 
 
-Span = tuple[int, int]
+def _text_left_after(slot: Slot, slots: list[Slot], block: Block) -> list[int]:
+    """The runs with words that an after-tab slot would leave behind its value: the ones after
+    the tab's run, with no slot of their own. Word starts a new run where the format changes, so
+    in "Employer:<tab>Name of company" a bold placeholder is not in the tab's run."""
+    own = {other.run for other in slots}
+    return [
+        i
+        for i, run in enumerate(block.runs)
+        if i > slot.run and i not in own and run.bindable and any(c.isalnum() for c in run.text)
+    ]
+
+
+def fit_after_tab_slots(m: TemplateMap, outline: Outline) -> TemplateMap:
+    """Points an after-tab slot at the template's text behind the tab, when that text is exactly
+    one run. The value then replaces it and takes its format, where it would have been written in
+    front of it. Text in several runs is left as it is, for `validate_map` to report."""
+    by_id = {b.id: b for b in outline.blocks}
+
+    def fit(slot: Slot, entry: BlockEntry) -> Slot:
+        block = by_id.get(entry.id)
+        if slot.placeholder is not None or block is None or not 0 <= slot.run < len(block.runs):
+            return slot
+        _, tab, beside = block.runs[slot.run].text.rpartition("\t")
+        left = _text_left_after(slot, entry.slots, block)
+        if not tab or beside.strip() or len(left) != 1:
+            return slot
+        return slot.model_copy(update={"run": left[0], "placeholder": block.runs[left[0]].text})
+
+    blocks = [e.model_copy(update={"slots": [fit(slot, e) for slot in e.slots]}) for e in m.blocks]
+    return m.model_copy(update={"blocks": blocks})
+
+
+def _row_shape(entry: BlockEntry, block: Block) -> tuple[list[str], str]:
+    """What two example rows of one list have in common: their fields and the text around them."""
+    texts = [run.text for run in block.runs]
+    for slot in entry.slots:
+        if not 0 <= slot.run < len(texts):
+            continue
+        text = texts[slot.run]
+        if slot.placeholder is None:
+            texts[slot.run] = text[: text.rfind("\t") + 1]
+        else:
+            texts[slot.run] = text.replace(slot.placeholder, "", 1)
+    return sorted(slot.field for slot in entry.slots), " ".join("".join(texts).split())
+
+
+def fit_repeated_rows(m: TemplateMap, outline: Outline) -> TemplateMap:
+    """Makes the extra example rows of an item samples, so rendering drops them.
+
+    A template often shows a list as two or three equal rows. The first is the pattern. When the
+    model takes them all as one item, every entry of a report is written two or three times. Two
+    rows are equal when they are in the same variant, with the same fields and the same text
+    around them.
+    """
+    index = {b.id: i for i, b in enumerate(outline.blocks)}
+    variants = [
+        (index[v.first], index[v.last])
+        for g in m.groups
+        for v in g.variants
+        if v.first in index and v.last in index
+    ]
+    seen: list[tuple[Span, tuple[list[str], str]]] = []
+    repeated: set[str] = set()
+    for entry in sorted((e for e in m.blocks if e.id in index), key=lambda e: index[e.id]):
+        i = index[entry.id]
+        around = [(lo, hi) for lo, hi in variants if lo <= i <= hi]
+        if entry.role != "line" or not around:
+            continue
+        # The smallest variant around the row: a row of a nested group belongs to that group.
+        row = (min(around, key=lambda v: v[1] - v[0]), _row_shape(entry, outline.blocks[i]))
+        if row in seen:
+            repeated.add(entry.id)
+        seen.append(row)
+    blocks = [
+        e.model_copy(update={"role": "sample", "slots": []}) if e.id in repeated else e
+        for e in m.blocks
+    ]
+    return m.model_copy(update={"blocks": blocks})
 
 
 def _overlaps(start: int, length: int, taken: dict[int, list[Span]], run: int) -> bool:
@@ -195,6 +273,14 @@ class _Check:
                         reason="tab_not_last",
                     )
                     continue
+                if _text_left_after(slot, slots, block):
+                    self.add(
+                        "text_after_slot",
+                        f"Block {block_id}: null leaves the text of the runs after the tab's run "
+                        "in the report. For a value there, name its run and use the run's exact "
+                        "text as the placeholder.",
+                        block_id,
+                    )
                 start = text.rindex("\t")  # the tab itself counts, so two such slots overlap
                 end = len(text)
                 target = text[start + 1 :]
@@ -222,6 +308,7 @@ class _Check:
             if field is not None:
                 self.check_mask(block_id, field, target)
                 self.check_scope(block_id, field)
+                self.check_own_date(block_id, field)
         return taken
 
     def check_coverage(self, block_id: str, taken: dict[int, list[Span]]) -> None:
@@ -282,6 +369,22 @@ class _Check:
                 if v.rule == "single_child" and vs and vs[0] <= i <= vs[1]:
                     keys |= {g.key for g in self.m.groups if g.parent == key}
         return inside, keys
+
+    def check_own_date(self, block_id: str, field: Field) -> None:
+        """A row of a nested group shows its own dates. With a date of the group around it, every
+        position of a company would show the dates of the whole time there."""
+        if field.type == "text" or field.scope is None:
+            return
+        i = self.index[block_id]
+        for key, group in self.groups.items():
+            if group.parent == field.scope and key in self.spans and self._in(key, i):
+                self.add(
+                    "parent_date_in_child",
+                    f"Block {block_id} is a row of group {_name(key)}, but its date field "
+                    f"{_name(field.key)} belongs to the group around it. Give {_name(key)} a date "
+                    "field of its own and use it here.",
+                    block_id,
+                )
 
     def check_scope(self, block_id: str, field: Field) -> None:
         inside, keys = self.scopes_at(self.index[block_id])
@@ -481,8 +584,8 @@ class _Check:
 def validate_map(m: TemplateMap, outline: Outline) -> list[MapError]:
     """Pipeline step 3 of 6, validate (code only, no model). Called from `classify`.
 
-    Input: the model's map, already parsed and repaired by `fit_spans` and `fit_sort_by`, and
-    the outline it was made from. Output: the list of `MapError`s. An empty list means valid.
+    Input: the model's map, already parsed and repaired by the `fit_` functions, and the
+    outline it was made from. Output: the list of `MapError`s. An empty list means valid.
     """
     check = _Check(m, outline)
     check.check_groups()  # first: slots need the group spans for scope checks

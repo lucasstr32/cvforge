@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignedInGate } from "@/components/SignedInGate";
 import { SignInView } from "@/components/SignInView";
 import { signIn, signInChoice } from "@/lib/auth";
 import { signInFailure } from "@/lib/credentials-failure";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 // The providers check the role, the password and the mode again; these only pass the form on.
 async function signInAsDev(formData: FormData) {

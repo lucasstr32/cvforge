@@ -312,3 +312,89 @@ def test_without_a_counter_the_local_estimate_is_used() -> None:
     gateway.structured(**REQUEST)
 
     assert budget.estimates == [403]
+
+
+# --- before_call -----------------------------------------------------------
+
+
+class Stopped(Exception):
+    pass
+
+
+def test_before_call_runs_before_every_attempt_including_a_retry_after_its_wait() -> None:
+    events: list[str] = []
+
+    class Flaky:
+        def structured(self, **_: Any) -> LlmResult:
+            events.append("call")
+            if events.count("call") == 1:
+                raise busy(429)
+            return RESULT
+
+    gateway = ResilientGateway(
+        Flaky(),  # type: ignore[arg-type]
+        TokenBudget(500),
+        RetryPolicy(),
+        sleep=lambda _: events.append("wait"),
+        before_call=lambda: events.append("check"),
+    )
+
+    gateway.structured(**REQUEST)
+
+    assert events == ["check", "call", "wait", "check", "call"]
+
+
+def test_a_before_call_that_raises_after_the_retry_wait_makes_no_further_call() -> None:
+    inner = StubGateway()
+    stopped = False
+
+    def check() -> None:
+        if stopped:
+            raise Stopped
+
+    def wait(_: float) -> None:
+        nonlocal stopped
+        stopped = True  # the user stops while the gateway waits to retry
+
+    class Busy:
+        calls = 0
+
+        def structured(self, **_: Any) -> LlmResult:
+            self.calls += 1
+            raise busy(429)
+
+    flaky = Busy()
+    gateway = ResilientGateway(
+        flaky,  # type: ignore[arg-type]
+        TokenBudget(500),
+        RetryPolicy(),
+        sleep=wait,
+        before_call=check,
+    )
+
+    with pytest.raises(Stopped):
+        gateway.structured(**REQUEST)
+
+    assert flaky.calls == 1
+    assert inner.calls == 0
+
+
+def test_a_before_call_that_raises_leaves_no_tokens_reserved() -> None:
+    budget = RecordingBudget(limit=500)  # one estimate (403) fits, two would not
+
+    def stop() -> None:
+        raise Stopped
+
+    gateway = ResilientGateway(
+        StubGateway(),
+        budget,
+        RetryPolicy(),
+        before_call=stop,  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(Stopped):
+        gateway.structured(**REQUEST)
+
+    assert budget.estimates == []  # nothing was even reserved
+    ok = ResilientGateway(StubGateway(), budget, RetryPolicy())  # type: ignore[arg-type]
+    assert ok.structured(**REQUEST).data == RESULT.data

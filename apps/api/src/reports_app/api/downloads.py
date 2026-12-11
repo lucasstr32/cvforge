@@ -1,4 +1,4 @@
-"""Streams a stored file to the caller.
+"""Streams a stored file to the caller. Also the route that stops a report.
 
 The route has already checked the caller's role (require_role) and found the blob key in the
 database. Blobs have no public URL: the API is the only way to read one.
@@ -13,11 +13,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from reports_app.auth.guard import require_role
 from reports_app.auth.models import CurrentUser, Role
 from reports_app.errors import not_found
 from reports_app.services.report_downloads import ReportDownloadService, ReportFile
+from reports_app.services.report_stop import ReportStopService
 from reports_app.storage.blob_store import (
     BlobNotFoundError,
     BlobStore,
@@ -29,7 +31,14 @@ CHUNK_SIZE = 64 * 1024
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
-def downloads_router(service: ReportDownloadService, store: BlobStore) -> APIRouter:
+class ReportStoppedOut(BaseModel):
+    report_id: UUID
+    status: str
+
+
+def downloads_router(
+    service: ReportDownloadService, store: BlobStore, stopper: ReportStopService
+) -> APIRouter:
     both_roles = require_role(Role.CONSULTANT, Role.MANAGER)
     router = APIRouter()
 
@@ -39,6 +48,13 @@ def downloads_router(service: ReportDownloadService, store: BlobStore) -> APIRou
     ) -> StreamingResponse:
         file = service.one(report_id, user)
         return blob_download(store, file.key, file.filename, DOCX)
+
+    @router.post("/reports/{report_id}/stop")
+    def stop_report(
+        report_id: UUID, user: Annotated[CurrentUser, Depends(both_roles)]
+    ) -> ReportStoppedOut:
+        stopper.stop(report_id)
+        return ReportStoppedOut(report_id=report_id, status="failed")
 
     @router.get("/positions/{position_id}/reports.zip")
     def position_zip(

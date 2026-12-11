@@ -6,20 +6,35 @@ rules are in docs/architecture.md, "Groups".
 """
 
 import copy
+import itertools
+from collections.abc import Iterator
 from typing import Any
 
 from lxml import etree
 
 from reports_core.rendering.errors import RenderError
-from reports_core.rendering.fill import apply_line, remove_paragraph
+from reports_core.rendering.fill import (
+    apply_line,
+    mark_paragraph,
+    mark_slots,
+    remove_paragraph,
+)
 from reports_core.rendering.values import RenderValues, resolve
-from reports_core.template.template_map import BlockEntry, Group, TemplateMap
+from reports_core.template.template_map import Group, TemplateMap, Variant
 
 
 class _Renderer:
     def __init__(
-        self, tmap: TemplateMap, elements: dict[str, etree._Element], values: RenderValues
+        self,
+        tmap: TemplateMap,
+        elements: dict[str, etree._Element],
+        values: RenderValues,
+        first_mark: int | None = None,
     ) -> None:
+        # Ids for the element bookmarks, or None when the output is not marked.
+        self.marks: Iterator[int] | None = (
+            None if first_mark is None else itertools.count(first_mark)
+        )
         self.elements = elements
         self.values = values
         self.order = list(elements)  # document order
@@ -54,17 +69,16 @@ class _Renderer:
         clone = copy.deepcopy(self.elements[block_id])
         if entry.role == "line":
             try:
-                kept = self._fill(clone, entry, item, blank)
+                paragraphs = apply_line(clone, entry, self.fields, item, self.values, blank)
             except RenderError as exc:
                 raise RenderError(exc.code, f"{block_id}: {exc.detail}") from None
-            if not kept:
+            if not paragraphs:
                 self.dropped.append(clone)
+            else:  # the clone, then the paragraphs of the extra points of a value
+                if self.marks is not None:
+                    mark_slots(clone, entry, self.marks)  # on the first one only
+                return paragraphs
         return [clone]
-
-    def _fill(
-        self, p: etree._Element, entry: BlockEntry, item: dict[str, Any], blank: bool
-    ) -> bool:
-        return apply_line(p, entry, self.fields, item, self.values, blank)
 
     def blocks(
         self, ids: list[str], parent: str | None, item: dict[str, Any], blank: bool = False
@@ -89,18 +103,38 @@ class _Renderer:
         prelude = self.order[lo:first] if lo < first else []
         if g.heading is not None and lo == first:
             prelude = [g.heading]
-        out = [e for block_id in prelude for e in self.block(block_id, item, False)]
+        emitted = {block_id: self.block(block_id, item, False) for block_id in prelude}
+        out = [e for copies in emitted.values() for e in copies]
         items = self._items(g, item)
         default = next(v for v in g.variants if v.rule == "default")
         if not items:
             if g.when_empty == "remove_section":
                 return []
-            return out + self._rows(g, default.first, default.last, {}, blank=True)
-        # Every item uses the default layout, the company line with its children below it.
-        # The single_child variant stays in the map but is not used.
-        for entry in items:
-            out += self._rows(g, default.first, default.last, {**item, **entry})
+            out += self._rows(g, default.first, default.last, {}, blank=True)
+        else:
+            single = next((v for v in g.variants if v.rule == "single_child"), None)
+            for entry in items:
+                # The default layout: the item's lines, its children below them. The single_child
+                # layout is one line for an item with one child, when nothing would be lost.
+                layout, values = default, {**item, **entry}
+                if single and (one_line := self._single_child_values(g, single, values)):
+                    layout, values = single, one_line
+                out += self._rows(g, layout.first, layout.last, values)
+        self._mark_group(g, out, emitted.get(g.heading or ""))
         return out
+
+    def _mark_group(
+        self, g: Group, out: list[etree._Element], heading: list[etree._Element] | None
+    ) -> None:
+        """Bookmarks the heading, or the first paragraph that stays when there is no heading."""
+        if self.marks is None:
+            return
+        if heading:
+            target: etree._Element | None = heading[0]
+        else:
+            target = next((p for p in out if p not in self.dropped), None)
+        if target is not None:
+            mark_paragraph(target, g.key, self.marks)
 
     def _rows(
         self, g: Group, first: str, last: str, item: dict[str, Any], blank: bool = False
@@ -113,6 +147,51 @@ class _Renderer:
         return self.blocks(ids, g.key, item, blank)
 
     # --- items ---
+
+    def _loses_a_value(
+        self, layout: Variant, scopes: tuple[str, str], values: dict[str, Any]
+    ) -> bool:
+        """True when a value found in these scopes would not show in the layout. A text must have
+        a slot there. A date may be left out only when it equals a date the layout shows."""
+        shown = {
+            slot.field
+            for block_id in self.order[self._index(layout.first) : self._index(layout.last) + 1]
+            if (entry := self.entries.get(block_id)) and entry.role == "line"
+            for slot in entry.slots
+        }
+        shown_dates = []
+        for key in shown:
+            status, found = resolve(self.fields[key], values, self.values)
+            if status == "found" and self.fields[key].type != "text":
+                shown_dates.append(found)
+        for field in self.fields.values():
+            if field.source != "cv" or field.scope not in scopes or field.key in shown:
+                continue
+            status, found = resolve(field, values, self.values)
+            if status == "found" and (field.type == "text" or found not in shown_dates):
+                return True
+        return False
+
+    def _single_child_values(
+        self, g: Group, layout: Variant, item: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """The values for the single_child layout, or None when the default layout must be used.
+        The layout is for an item with exactly one child item, and only when nothing found is
+        lost: every text of the item and of its child has a slot in the layout, the child has no
+        list with items of its own, and a date that is not shown equals one that is. The values
+        are the item's and the child's together; field keys are unique in a map."""
+        children = [c for c in self.groups if c.parent == g.key]
+        if len(children) != 1:
+            return None
+        kids = self._items_of(children[0], item)
+        if len(kids) != 1:
+            return None
+        values = {**item, **kids[0]}
+        if any(self._items_of(sub, values) for sub in self.groups if sub.parent == children[0].key):
+            return None
+        if self._loses_a_value(layout, (g.key, children[0].key), values):
+            return None
+        return values
 
     def _items_of(self, g: Group | None, item: dict[str, Any]) -> list[dict[str, Any]]:
         raw = item.get(g.key) if g is not None else None
@@ -167,11 +246,15 @@ def _place(units: list[tuple[list[etree._Element], list[etree._Element]]]) -> No
 
 
 def render_blocks(
-    tmap: TemplateMap, elements: dict[str, etree._Element], values: RenderValues
+    tmap: TemplateMap,
+    elements: dict[str, etree._Element],
+    values: RenderValues,
+    first_mark: int | None = None,
 ) -> None:
     """Fills the whole template in place. `elements` maps block id to paragraph, in document
-    order, as `Outline.elements` does."""
-    r = _Renderer(tmap, elements, values)
+    order, as `Outline.elements` does. With `first_mark`, element bookmarks are added, numbered
+    from that id (see `fill.mark_slots`)."""
+    r = _Renderer(tmap, elements, values, first_mark)
     top = {r._range(g)[0]: g for g in r.groups if g.parent is None}
     units: list[tuple[list[etree._Element], list[etree._Element]]] = []
     i = 0
