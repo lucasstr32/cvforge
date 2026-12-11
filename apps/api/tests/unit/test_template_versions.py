@@ -65,6 +65,8 @@ def test_the_list_has_the_confirmed_versions_newest_first(case: Case) -> None:
     assert response.json()[1] == {
         "id": str(v1.id),
         "number": 1,
+        "name": None,
+        "description": None,
         "status": "confirmed",
         "note": None,
         "uploaded_by": None,  # this account does not exist

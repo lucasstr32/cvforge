@@ -99,6 +99,14 @@ class FakeTemplateVersions(FakeRepository):
             return False
         version.status = "cancelled"
         version.template_map = version.extraction_schema = version.analysis_warnings = None
+        version.name = version.description = None
+        return True
+
+    def update_details(self, id: UUID, name: str | None, description: str | None) -> bool:
+        version = self._saved.get(id)
+        if version is None or version.status == "cancelled":
+            return False
+        version.name, version.description = name, description
         return True
 
     def transition(self, id: UUID, from_statuses: Any, to: str, **values: Any) -> bool:
@@ -233,6 +241,30 @@ class FakePositions(FakeRepository):
 
 
 class FakeJobs(FakeRepository):
+    def __init__(self, saved: dict[UUID, Any]) -> None:
+        super().__init__(saved)
+        self.stops: list[tuple[str, UUID]] = []  # applied at commit, like the other writes
+
+    def stop(self, kind: str, subject_id: UUID) -> bool:
+        self.stops.append((kind, subject_id))
+        return live_job_exists(self._saved, kind, subject_id)
+
+    def is_held(self, job_id: UUID, worker_id: str) -> bool:
+        job = self._saved.get(job_id)
+        return job is not None and job.state == "running" and job.locked_by == worker_id
+
+    def lock_held(self, job_id: UUID, worker_id: str) -> bool:
+        return self.is_held(job_id, worker_id)
+
+    def commit(self) -> None:
+        for kind, subject_id in self.stops:
+            for job in self._saved.values():
+                live = job.state in ("pending", "running")
+                if live and job.kind == kind and job.subject_id == subject_id:
+                    job.state, job.locked_by, job.last_error_code = "dead", None, "STOPPED"
+        self.stops.clear()
+        super().commit()
+
     def add_if_new(self, job: Job) -> bool:
         if any(j.idempotency_key == job.idempotency_key for j in self._saved.values()):
             return False

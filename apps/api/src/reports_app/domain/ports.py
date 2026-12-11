@@ -31,7 +31,10 @@ class TemplateVersionRepository(Protocol):
         by number, highest first."""
         ...
 
-    def update(self, version: TemplateVersion) -> None: ...
+    def update(self, version: TemplateVersion) -> None:
+        """Saves every field except the name and description (see `update_details`)."""
+        ...
+
     def transition(self, id: UUID, from_statuses: Sequence[str], to: str, **values: Any) -> bool:
         """Compare-and-set: sets `to` and `values` (columns of the version) only while the
         status is one of `from_statuses`. False if it was not, or the version is missing. A
@@ -42,6 +45,12 @@ class TemplateVersionRepository(Protocol):
         """Marks the version `cancelled` and empties what was read from its file, unless it is in
         use. One write, so it can never remove a version that is put in use at the same time.
         False if it is in use, already cancelled or missing."""
+        ...
+
+    def update_details(self, id: UUID, name: str | None, description: str | None) -> bool:
+        """Sets the name and the description, and nothing else, on a version that is not
+        deleted. One write of these two columns, so it can never overwrite a confirm or a
+        finished analysis. False if the version is deleted or missing."""
         ...
 
     def fail_without_live_job(self) -> int:
@@ -119,6 +128,22 @@ class JobRepository(Protocol):
         """Final: a dead job is never claimed again. Like the queue's changes, it needs the
         lease and returns False, changing nothing, without it. It is here, not in the queue,
         so it can share a transaction with the handler's `give_up`."""
+        ...
+
+    def stop(self, kind: str, subject_id: UUID) -> bool:
+        """Marks the pending or running jobs of `kind` for the subject dead with the code
+        `STOPPED` and clears the lease, so the worker that holds it is no longer the holder.
+        False if there was none: the subject may still be waiting, with no live job."""
+        ...
+
+    def is_held(self, job_id: UUID, worker_id: str) -> bool:
+        """Is the job still running under this worker's lease?"""
+        ...
+
+    def lock_held(self, job_id: UUID, worker_id: str) -> bool:
+        """Like `is_held`, and the job row stays locked until the transaction ends. A handler
+        calls it before saving a result: a stop that comes later waits, and one that came
+        earlier makes this False."""
         ...
 
 

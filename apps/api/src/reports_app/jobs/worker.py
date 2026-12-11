@@ -7,6 +7,8 @@ It claims one job at a time and gives it to the handler for its kind. What happe
   database connection): the job goes back to the queue, due again after 2 minutes times the
   attempt number. After 3 attempts it is dead instead. A transient error is stored as `INTERNAL`.
 - `Fatal`, or any other error: the job is dead at once.
+- `JobStopped` (a user stopped the job, or another worker took its lease): the job just ends.
+  It is not retried, given up or completed, and `job_stopped` is logged.
 
 An attempt that ends with no result counts too: the worker crashed, the lease ran out and the
 job was claimed again. A job claimed after its 3 attempts are used is not run, it is dead.
@@ -40,6 +42,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
 from typing import Self
@@ -49,6 +52,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from reports_app.domain.entities import Job
 from reports_app.domain.ports import JobQueue, UnitOfWork
 from reports_app.jobs.handlers import Fatal, JobHandler, Retryable, WorkerContext
+from reports_app.jobs.stop_check import JobStopped, StopCheck
 from reports_app.observability.logging import bind_log_context, clear_log_context
 from reports_app.storage.blob_store import StorageUnavailable
 
@@ -125,6 +129,7 @@ class Worker:
         *,
         heartbeat: float = HEARTBEAT.total_seconds(),
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        stop_check: StopCheck | None = None,
     ) -> None:
         self._queue = queue
         self._handlers = {handler.kind: handler for handler in handlers}
@@ -132,6 +137,7 @@ class Worker:
         self._new_uow = new_uow
         self._heartbeat = heartbeat  # seconds; tests use milliseconds
         self._now = now
+        self._stop_check = stop_check
         self._stopping = threading.Event()
 
     def stop(self) -> None:
@@ -177,16 +183,26 @@ class Worker:
         log.info("job_started", extra={"event": "job_started"})
         started = time.perf_counter()
         deadline = self._now() + ATTEMPT_DEADLINE
+        watch: AbstractContextManager[None] = (
+            nullcontext() if self._stop_check is None else self._stop_check.running(job)
+        )
         try:
-            with _Heartbeat(
-                self._queue,
-                job,
-                self._context.worker_id,
-                self._heartbeat,
-                deadline,
-                self._now,
+            with (
+                _Heartbeat(
+                    self._queue,
+                    job,
+                    self._context.worker_id,
+                    self._heartbeat,
+                    deadline,
+                    self._now,
+                ),
+                watch,
             ):
                 handler.handle(job, self._context)
+        except JobStopped:
+            # Stopped by a user (or taken over by another worker): nothing to retry, give up or
+            # complete. The stop already saved the subject's state.
+            log.info("job_stopped", extra={"event": "job_stopped"})
         except Retryable as error:
             self._retry_or_give_up(job, handler, error.code)
         except Fatal as error:

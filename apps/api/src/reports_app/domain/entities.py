@@ -23,6 +23,8 @@ class TemplateVersion:
     extraction_schema: dict[str, Any] | None = None
     analysis_warnings: list[Any] | None = None
     note: str | None = None
+    name: str | None = None  # set by the Manager, or from the file name at upload
+    description: str | None = None
     is_active: bool = False
     confirmed_by: str | None = None
     confirmed_at: datetime | None = None

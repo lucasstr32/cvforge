@@ -7,7 +7,8 @@ when the job is dead `give_up` marks the version `failed` with the code in `note
 the template is put in an error or a log line.
 
 Every status change is a compare-and-set from `analyzing`, so a version the Manager deleted
-while the model was working stays deleted.
+while the model was working stays deleted. The result is saved only while this run still holds
+its job's lease: a stopped analysis saves nothing.
 """
 
 from collections.abc import Callable
@@ -73,6 +74,11 @@ class AnalyzeTemplateHandler:
         except UnsafeDocxError:
             raise Fatal("TEMPLATE_REJECTED") from None
         with self._new_uow() as uow:
+            # First, and the row stays locked: a stop that comes later waits for this save. If
+            # the job was stopped, this run saves nothing, so an old run can never finish a
+            # version that was started again with a new job.
+            if not uow.jobs.lock_held(job.id, ctx.worker_id):
+                return
             # Misses, and changes nothing, if the version was deleted while the model worked.
             uow.template_versions.transition(
                 job.subject_id,

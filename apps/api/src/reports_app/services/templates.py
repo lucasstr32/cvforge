@@ -6,6 +6,7 @@ blob is deleted again.
 """
 
 import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -16,6 +17,8 @@ from reports_app.auth.models import CurrentUser
 from reports_app.domain.entities import Job, TemplateVersion
 from reports_app.errors import (
     AppError,
+    ErrorCode,
+    invalid_input,
     invalid_policy,
     invalid_state,
     not_found,
@@ -35,6 +38,22 @@ from reports_core.template.template_map import TemplateMap
 logger = logging.getLogger(__name__)
 
 ANALYZE_TEMPLATE = "analyze_template"
+MAX_NAME = 80
+MAX_DESCRIPTION = 200
+
+
+def clean_text(text: str | None) -> str | None:
+    """Trimmed, with every run of spaces and line breaks inside it as one space. None if
+    nothing is left."""
+    return " ".join((text or "").split()) or None
+
+
+def default_name(file_name: str | None) -> str | None:
+    """The name a template gets at upload: the file name without its path and `.docx`, cleaned
+    and cut to the limit. None if nothing is left."""
+    base = re.split(r"[/\\]", file_name or "")[-1]
+    base = re.sub(r"\.docx$", "", base, flags=re.IGNORECASE)
+    return clean_text((clean_text(base) or "")[:MAX_NAME])
 
 
 @dataclass
@@ -42,6 +61,9 @@ class TemplateReview:
     id: UUID
     status: str
     note: str | None  # an error code when the analysis failed
+    name: str | None
+    description: str | None
+    number: int | None  # null until confirmed
     tree: ReviewTree | None  # null until the analysis has finished
 
 
@@ -50,8 +72,9 @@ class TemplateService:
         self._new_uow = new_uow
         self._store = store
 
-    def upload(self, stream: BinaryIO, actor: CurrentUser) -> UUID:
-        """Checks and stores the file, and queues its analysis. Returns the new version id."""
+    def upload(self, stream: BinaryIO, actor: CurrentUser, file_name: str | None = None) -> UUID:
+        """Checks and stores the file, and queues its analysis. The version is named after the
+        file. Returns the new version id."""
         try:
             stored = save_template(self._store, stream)
         except AppError:
@@ -60,7 +83,12 @@ class TemplateService:
             # Only the type is logged: the message could hold a path.
             logger.warning("storing a template failed: %s", type(error).__name__)
             raise storage_unavailable() from None
-        version = TemplateVersion(uploaded_by=actor.oid, blob_key=stored.key, sha256=stored.sha256)
+        version = TemplateVersion(
+            uploaded_by=actor.oid,
+            blob_key=stored.key,
+            sha256=stored.sha256,
+            name=default_name(file_name),
+        )
         job = Job(
             kind=ANALYZE_TEMPLATE,
             subject_id=version.id,
@@ -97,7 +125,15 @@ class TemplateService:
         tree = None
         if version.template_map is not None:
             tree = build_review_tree(version.template_map, version.analysis_warnings or [])
-        return TemplateReview(version.id, version.status, version.note, tree)
+        return TemplateReview(
+            version.id,
+            version.status,
+            version.note,
+            version.name,
+            version.description,
+            version.number,
+            tree,
+        )
 
     def sample(self, version_id: UUID) -> bytes:
         """The template filled with fake values marked SAMPLE, for the Manager to look at. No
@@ -288,6 +324,56 @@ class TemplateService:
             )
             AuditService(uow.audit).record(
                 actor, AuditAction.TEMPLATE_RETRY, EntityType.TEMPLATE_VERSION, version.id
+            )
+            uow.commit()
+            return version
+
+    def stop(self, version_id: UUID, actor: CurrentUser) -> TemplateVersion:
+        """Stops the analysis of a version: it is `failed` with the note `STOPPED`, and can be
+        retried. One transaction: the job, the version and the audit event are saved together.
+        The job goes first, the order the worker's `give_up` uses, so the two cannot deadlock.
+        A version with no live job (a crash left it so) is stopped all the same. If the version
+        is not analyzing any more (it just finished, or was deleted), nothing is saved and the
+        answer is 409. The model call in progress is not cut off: the worker drops its answer."""
+        with self._new_uow() as uow:
+            version = uow.template_versions.get(version_id)
+            if version is None:
+                raise not_found()
+            uow.jobs.stop(ANALYZE_TEMPLATE, version_id)
+            if not uow.template_versions.transition(
+                version_id, ("analyzing",), "failed", note=ErrorCode.STOPPED.value
+            ):
+                raise invalid_state()
+            version.status = "failed"
+            version.note = ErrorCode.STOPPED.value
+            AuditService(uow.audit).record(
+                actor, AuditAction.TEMPLATE_STOP, EntityType.TEMPLATE_VERSION, version_id
+            )
+            uow.commit()
+            return version
+
+    def edit_details(
+        self, version_id: UUID, name: str | None, description: str | None, actor: CurrentUser
+    ) -> TemplateVersion:
+        """Changes the name and the description of a version that is not deleted, in any
+        status. Both are cleaned: trimmed, inner spaces and line breaks made one space, blank
+        saved as none. Over the limit is 400. The audit event holds no text."""
+        name, description = clean_text(name), clean_text(description)
+        if (name and len(name) > MAX_NAME) or (description and len(description) > MAX_DESCRIPTION):
+            raise invalid_input()
+        with self._new_uow() as uow:
+            version = uow.template_versions.get(version_id)
+            if version is None or not uow.template_versions.update_details(
+                version_id, name, description
+            ):
+                raise not_found()
+            version.name, version.description = name, description
+            AuditService(uow.audit).record(
+                actor,
+                AuditAction.TEMPLATE_EDIT_DETAILS,
+                EntityType.TEMPLATE_VERSION,
+                version_id,
+                {"name_set": name is not None, "description_set": description is not None},
             )
             uow.commit()
             return version

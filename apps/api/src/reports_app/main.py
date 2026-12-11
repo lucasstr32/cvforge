@@ -42,6 +42,7 @@ from reports_app.services.deletion import DeletionService
 from reports_app.services.positions import NewUnitOfWork, PositionService
 from reports_app.services.regeneration import RegenerationService
 from reports_app.services.report_downloads import ReportDownloadService
+from reports_app.services.report_stop import ReportStopService
 from reports_app.services.templates import TemplateService
 from reports_app.storage.blob_store import BlobStore
 from reports_app.storage.factory import make_blob_store
@@ -81,7 +82,9 @@ def create_app(
         )
     )
     app.include_router(deletion_router(DeletionService(new_uow, store)))
-    app.include_router(downloads_router(ReportDownloadService(new_uow), store))
+    app.include_router(
+        downloads_router(ReportDownloadService(new_uow), store, ReportStopService(new_uow))
+    )
     app.include_router(templates_router(TemplateService(new_uow, store)))
 
     @app.get("/healthz")

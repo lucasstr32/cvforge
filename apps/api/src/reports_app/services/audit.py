@@ -22,6 +22,8 @@ class AuditAction(StrEnum):
     TEMPLATE_DELETE = "template.delete"
     TEMPLATE_ACTIVATE = "template.activate"
     TEMPLATE_RETRY = "template.retry"
+    TEMPLATE_STOP = "template.stop"
+    TEMPLATE_EDIT_DETAILS = "template.edit_details"
     REPORT_DOWNLOAD = "report.download"
     POSITION_DELETE = "position.delete"
     POSITION_UPDATE_TEMPLATE = "position.update_template"

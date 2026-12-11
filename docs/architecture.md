@@ -72,16 +72,20 @@ A line with several slots is removed only when none is filled and at least one s
 
 ### Formatting
 
-- Dates follow the template's mask: `XXXX` gives `2019` or `2019–2023`; `XXXX-XX` gives `2019-03`. An ongoing role is an open range.
-- Every value is one line: newlines become `, `. XML-invalid characters are stripped and length is capped.
+- Dates follow the template's mask: `XXXX` gives `2019` or `2019–2023`; `XXXX-XX` gives `2019-03`. An ongoing role ends in the English word "present": `2019–present`, or `2019-03 - present` when the mask has two tokens (the template's own separator is kept). With two tokens and no end date, only the start is written, with no separator left over.
+- A text value is a list of lines, one per point. Bullet characters at the start of a line (`•`, `-`, `*`) are removed when whitespace follows, so `-5 degrees` and `co-founder` stay. XML-invalid characters are stripped.
+- When a value cannot be split into paragraphs (see below), its lines are joined into one line: with a space after `.`, `;`, `:`, `!` or `?`, and with `, ` otherwise.
+- A value is capped at 2,000 characters. A longer one is cut after a whole word and ends in `…`, so the cut is visible.
 
 ### Filling one paragraph
 
 Each slot is a range inside one run. Ranges are replaced right to left and the run keeps its formatting. Spaces or a tab at the edges of the replaced text stay, so a value is never glued to the one next to it. Text is set through lxml, so CV content can never become markup. A removed line drops its paragraph, except where Word needs it (a section break or a table cell's last paragraph).
 
+A text with several lines becomes one paragraph per line, when it is the last slot of the paragraph, nothing but spaces follows it (any later run counts, also a field), and the paragraph has no section break. The first line goes in the template's paragraph. Each extra paragraph is new: a copy of the paragraph's properties (style, bullet or number, indent, spacing) and one run with the formatting of the slot's run. The run starts with the tabs that stand before the slot, so a label is not repeated and the points line up. Bookmarks, drawings and section breaks are never copied, and an element bookmark goes only on the first paragraph. In any other case the lines are joined into one.
+
 ### Groups
 
-Each item is cloned from the group's default layout, then child groups recurse. Items sort newest first by default. An empty group is removed or keeps its heading with one blank row, as its policy says.
+Each item is cloned from the group's default layout, then child groups recurse. An item uses the `single_child` layout (one line for the company and its position) instead when it has exactly one child item and nothing found would be lost: every text of the item and of its child has a slot in that layout, the child has no list with items of its own, and a date that the layout does not show equals one that it shows. The line is filled with the values of the item and of its child together. Without that layout in the template, or when something would be lost, the default layout is used. Items sort newest first by default. An empty group is removed or keeps its heading with one blank row, as its policy says.
 
 ### Whole document
 
@@ -104,6 +108,10 @@ The review page draws the sample report in the browser, next to the list of fiel
 `analyzing → pending_review → confirmed`, or `failed` / `cancelled`. One confirmed version is active. A report made with another version is shown as outdated and can be generated again, alone or with every other outdated report of its position.
 
 The worker analyses a template, so a Manager can leave the page meanwhile: the Templates page lists every unfinished template with its state.
+
+A Manager can stop an analysis. The version becomes `failed` with the code `STOPPED` and can be started again with the same file, which queues a new job. The same goes for a report in progress, which either role can stop. Stopping ends the job and the version (or report) in one transaction. The model call in progress cannot be cut off, so the worker drops its answer and makes no further call. A stopped job saves nothing, so an old run can never finish a version that was started again.
+
+A version has an optional name (up to 80 characters) and description (up to 200), which a Manager can change in any status except deleted. A new upload is named after its file, without the `.docx`. Older versions have none and are shown by their number. The text is cleaned (trimmed, inner spaces and line breaks made one space) and never written to logs or the audit trail.
 
 Any version that is not in use can be deleted, finished or not. Its file and what was read from it go. The row stays as `cancelled`, because reports point to it and its number must not be used again, so finished reports can still be downloaded. One conditional update does it, so a version put in use at the same moment is never deleted.
 

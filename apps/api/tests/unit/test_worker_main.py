@@ -86,7 +86,7 @@ def test_gemini_with_a_review_model_builds_a_reviewer_on_that_model(
 ) -> None:
     built: list[Any] = []
 
-    def fake_make_gateway(settings: Any) -> object:
+    def fake_make_gateway(settings: Any, before_call: Any = None) -> object:
         built.append(settings)
         return object()
 
@@ -110,6 +110,8 @@ def test_gemini_with_a_review_model_builds_a_reviewer_on_that_model(
 def test_there_is_no_reviewer_without_gemini_and_a_review_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: dict[str, str]
 ) -> None:
-    monkeypatch.setattr("reports_app.jobs.__main__.make_gateway", lambda settings: object())
+    monkeypatch.setattr(
+        "reports_app.jobs.__main__.make_gateway", lambda settings, before_call=None: object()
+    )
 
     assert _template_handler(tmp_path, **extra)._reviewer is None

@@ -7,6 +7,9 @@ worker's `terminationGracePeriodSeconds` (infra/modules/containerapps.bicep) is 
 one model call with its retries can finish. A job still running after that is cut off: its
 lease runs out and another claim runs it again.
 
+A user can stop a job: its lease is removed, no further model call is made (`StopCheck`) and the
+job ends quietly. A model call in progress is not cut off, so the worker is free after it.
+
 Before the loop starts, anything left without a job by an earlier crash is failed
 (`jobs/reconcile.py`).
 
@@ -28,6 +31,7 @@ from reports_app.jobs.handlers.analyze_template import AnalyzeTemplateHandler
 from reports_app.jobs.handlers.generate_report import GenerateReportHandler
 from reports_app.jobs.queue import PostgresJobQueue
 from reports_app.jobs.reconcile import fail_orphaned
+from reports_app.jobs.stop_check import StopCheck
 from reports_app.jobs.worker import Worker
 from reports_app.observability.logging import configure_logging
 from reports_app.persistence.credential import credential_for
@@ -67,11 +71,14 @@ def _analysis_budget(env: Mapping[str, str]) -> AnalysisBudget:
 
 
 def make_handlers(
-    env: Mapping[str, str], make_unit_of_work: Callable[[], UnitOfWork]
+    env: Mapping[str, str],
+    make_unit_of_work: Callable[[], UnitOfWork],
+    before_call: Callable[[], None] | None = None,
 ) -> list[JobHandler]:
+    """`before_call` runs before every model call of both gateways (see `StopCheck`)."""
     store = make_blob_store(StorageSettings.from_env(env), env.get("AZURE_CLIENT_ID"))
     settings = LlmSettings.from_env(env)
-    gateway = make_gateway(settings)
+    gateway = make_gateway(settings, before_call)
     limits = CallLimits.from_settings(settings)
     budget = _analysis_budget(env)
     # A second model that reviews the template analysis. It is a gateway of its own, so it has
@@ -79,7 +86,8 @@ def make_handlers(
     reviewer = None
     if settings.provider == "gemini" and settings.gemini_review_model:
         reviewer = make_gateway(
-            dataclasses.replace(settings, gemini_model=settings.gemini_review_model)
+            dataclasses.replace(settings, gemini_model=settings.gemini_review_model),
+            before_call,
         )
     return [
         GenerateReportHandler(make_unit_of_work, store, gateway, limits=limits),
@@ -98,10 +106,10 @@ def main(env: Mapping[str, str] | None = None) -> None:
     def new_uow() -> UnitOfWork:
         return SqlUnitOfWork(engine)
 
-    handlers = make_handlers(env, new_uow)
-    worker = Worker(
-        PostgresJobQueue(engine), handlers, WorkerContext(worker_id=new_worker_id()), new_uow
-    )
+    context = WorkerContext(worker_id=new_worker_id())
+    stop_check = StopCheck(new_uow, context.worker_id)
+    handlers = make_handlers(env, new_uow, stop_check.check)
+    worker = Worker(PostgresJobQueue(engine), handlers, context, new_uow, stop_check=stop_check)
     stop_on_sigterm(worker)
     fail_orphaned(new_uow)
     worker.run()

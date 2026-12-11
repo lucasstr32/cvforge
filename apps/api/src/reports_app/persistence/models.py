@@ -80,6 +80,8 @@ class TemplateVersion(Base):
     extraction_schema: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     analysis_warnings: Mapped[list[Any] | None] = mapped_column(JSONB)
     note: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     uploaded_by: Mapped[str] = mapped_column(Text, nullable=False)
     confirmed_by: Mapped[str | None] = mapped_column(Text)

@@ -41,9 +41,26 @@ class TemplateStatusOut(BaseModel):
     number: int | None = None
 
 
+class TemplateDetails(BaseModel):
+    """Both keys are needed: null or blank clears the field. Anything else is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None
+    description: str | None
+
+
+class TemplateDetailsOut(BaseModel):
+    id: UUID
+    name: str | None
+    description: str | None
+
+
 class TemplateVersionOut(BaseModel):
     id: UUID
     number: int | None
+    name: str | None
+    description: str | None
     status: str
     note: str | None
     uploaded_by: str | None  # an email, or null when the account no longer exists
@@ -57,6 +74,9 @@ class TemplateReviewOut(BaseModel):
     id: UUID
     status: str
     note: str | None
+    name: str | None
+    description: str | None
+    number: int | None
     tree: ReviewTree | None
 
 
@@ -68,7 +88,7 @@ def templates_router(service: TemplateService) -> APIRouter:
     def upload_template(
         file: UploadFile, user: Annotated[CurrentUser, Depends(manager_only)]
     ) -> TemplateUploadedOut:
-        version_id = service.upload(file.file, user)
+        version_id = service.upload(file.file, user, file.filename)
         return TemplateUploadedOut(id=version_id, status="analyzing")
 
     @router.get("/templates")
@@ -80,6 +100,8 @@ def templates_router(service: TemplateService) -> APIRouter:
             TemplateVersionOut(
                 id=version.id,
                 number=version.number,
+                name=version.name,
+                description=version.description,
                 status=version.status,
                 note=version.note,
                 uploaded_by=emails.get(version.uploaded_by),
@@ -97,7 +119,13 @@ def templates_router(service: TemplateService) -> APIRouter:
     ) -> TemplateReviewOut:
         review = service.review(template_id)
         return TemplateReviewOut(
-            id=review.id, status=review.status, note=review.note, tree=review.tree
+            id=review.id,
+            status=review.status,
+            note=review.note,
+            name=review.name,
+            description=review.description,
+            number=review.number,
+            tree=review.tree,
         )
 
     @router.get("/templates/{template_id}/sample.docx")
@@ -170,6 +198,22 @@ def templates_router(service: TemplateService) -> APIRouter:
     ) -> Response:
         service.delete(template_id, user)
         return Response(status_code=204)
+
+    @router.patch("/templates/{template_id}")
+    def edit_template_details(
+        template_id: UUID,
+        details: TemplateDetails,
+        user: Annotated[CurrentUser, Depends(manager_only)],
+    ) -> TemplateDetailsOut:
+        version = service.edit_details(template_id, details.name, details.description, user)
+        return TemplateDetailsOut(id=version.id, name=version.name, description=version.description)
+
+    @router.post("/templates/{template_id}/stop")
+    def stop_template(
+        template_id: UUID, user: Annotated[CurrentUser, Depends(manager_only)]
+    ) -> TemplateStatusOut:
+        version = service.stop(template_id, user)
+        return TemplateStatusOut(id=version.id, status=version.status)
 
     @router.post("/templates/{template_id}/retry")
     def retry_template(
