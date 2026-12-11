@@ -5,7 +5,7 @@
       "value": null
     },
     "birth_year": {
-      "end": "1984",
+      "end": null,
       "ongoing": false,
       "start": "1984",
       "status": "found"
@@ -177,10 +177,10 @@
       "value": "Springfield, Northland"
     }
   },
-  "request_id": "jxwba9TXA4WFz7IPoPS30QI",
+  "request_id": "3UEca-zyF4Ggz7IPnLWgkQo",
   "usage": {
     "input_tokens": 1047,
-    "output_tokens": 1277,
-    "total_tokens": 2324
+    "output_tokens": 1273,
+    "total_tokens": 2320
   }
 }

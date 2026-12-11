@@ -19,44 +19,14 @@
     "career": [
       {
         "career_company_date_range": {
-          "end": "2021",
-          "ongoing": false,
-          "start": "2016",
-          "status": "found"
-        },
-        "career_company_description": {
-          "status": "not_in_cv",
-          "value": null
-        },
-        "career_company_name": {
-          "status": "found",
-          "value": "Umbrella Retail"
-        },
-        "positions": [
-          {
-            "career_position_date_range": {
-              "end": "2021",
-              "ongoing": false,
-              "start": "2016",
-              "status": "found"
-            },
-            "career_position_title": {
-              "status": "found",
-              "value": "Data Analyst"
-            }
-          }
-        ]
-      },
-      {
-        "career_company_date_range": {
           "end": "2023",
           "ongoing": false,
           "start": "2021",
           "status": "found"
         },
         "career_company_description": {
-          "status": "not_in_cv",
-          "value": null
+          "status": "found",
+          "value": "Rivertown"
         },
         "career_company_name": {
           "status": "found",
@@ -76,16 +46,46 @@
             }
           }
         ]
+      },
+      {
+        "career_company_date_range": {
+          "end": "2021",
+          "ongoing": false,
+          "start": "2016",
+          "status": "found"
+        },
+        "career_company_description": {
+          "status": "found",
+          "value": "Rivertown"
+        },
+        "career_company_name": {
+          "status": "found",
+          "value": "Umbrella Retail"
+        },
+        "positions": [
+          {
+            "career_position_date_range": {
+              "end": "2021",
+              "ongoing": false,
+              "start": "2016",
+              "status": "found"
+            },
+            "career_position_title": {
+              "status": "found",
+              "value": "Data Analyst"
+            }
+          }
+        ]
       }
     ],
     "certifications": [],
     "current_employer": {
-      "status": "not_in_cv",
-      "value": null
+      "status": "found",
+      "value": "Hooli Services"
     },
     "current_role": {
-      "status": "not_in_cv",
-      "value": null
+      "status": "found",
+      "value": "Analytics Lead"
     },
     "driving_licence": {
       "status": "not_in_cv",
@@ -128,10 +128,10 @@
       "value": "Rivertown, Northland"
     }
   },
-  "request_id": "kxwba-iPFMzmqtsPupevUA",
+  "request_id": "4UEca5HlGJLpqtsP3KKRyA8",
   "usage": {
     "input_tokens": 912,
-    "output_tokens": 923,
-    "total_tokens": 1835
+    "output_tokens": 916,
+    "total_tokens": 1828
   }
 }

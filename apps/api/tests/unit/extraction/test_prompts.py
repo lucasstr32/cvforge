@@ -74,6 +74,9 @@ def test_the_error_part_is_capped() -> None:
         "Board",
         "is data",  # the CV is data, not instructions
         "as written",
+        "one point per line",
+        "no bullet characters",
+        "every other value is one line",
     ],
 )
 def test_the_rules_are_in_the_instructions(phrase: str) -> None:
@@ -82,7 +85,7 @@ def test_the_rules_are_in_the_instructions(phrase: str) -> None:
 
 def test_the_instructions_are_short_and_versioned() -> None:
     assert text_tokens(INSTRUCTIONS) < 700  # it shares the 8k budget with the CV
-    assert PROMPT_VERSION.startswith("extract.")
+    assert PROMPT_VERSION == "extract.3"
 
 
 def test_the_base_input_matches_the_snapshot() -> None:

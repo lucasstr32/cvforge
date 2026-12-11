@@ -153,16 +153,15 @@ def test_the_career_has_the_expected_layouts(report: bytes) -> None:
         for p in open_safe(report).xml("word/document.xml").iter(P)
     ]
     career = text[text.index("Career") + 1 : text.index("Comments")]
-    # Newest first: Acme (ongoing, two positions, newest position first), then Zeta. Every
-    # company has its company line with the positions below it, also with one position.
-    # An ongoing role is an open range.
+    # Newest first: Acme (ongoing, two positions, newest position first), then Zeta. Acme has
+    # its company line with the positions below it. Zeta has one position and nothing else to
+    # show, so it takes the one-line layout. An ongoing role ends in "present".
     assert career == [
-        "2018-01 - \tAcme",
+        "2018-01 - present\tAcme",
         "A fictional company.",
-        "2021-03 - \tLead",
+        "2021-03 - present\tLead",
         "2018-01 - 2021-02\tDev",
-        "2012-06 - 2017-12\tZeta",
-        "2012-06 - 2017-12\tAnalyst",
+        "2012-06 - 2017-12\tZeta. Analyst",
     ]
 
 

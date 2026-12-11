@@ -3,7 +3,8 @@
 The hashes were taken with the renderer from before `mark_elements` was added. Each covers the
 name and bytes of every entry of the zip, in order (the zip's own timestamps are left out, as they
 change with every run). The one for `example-values` was taken again when its example company name
-stopped being left in the report.
+stopped being left in the report. All seven were taken again when an ongoing date began to end
+in "present": comparing the document text before and after, that was the only difference.
 """
 
 import hashlib
@@ -20,13 +21,13 @@ from reports_core.template.analyzer import analyze_template
 
 FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "synthetic"
 SAMPLE_RENDER_HASHES = {
-    "base": "91423955d2166ef76e86a29c606c619ef631ee4734c496e6e9e6bc47c2f71f71",
-    "new-field": "ef0d7108cfb68178d049852093c51ccd4ac567b184ec85faba7af2b2e6023c14",
-    "reordered": "9110a65322b9e6e2f861fda8a6bd95701e8438849ab5e6529cdcc0591e3469a3",
-    "example-values": "664a0d11b5aafdd7a3d8d57825409140749edabfb3ea0970c1e251d6f6c37384",
-    "instructions": "37a4a979ea48ea857800949b2d1e845d8955c93302b177cda9d5a60f633da709",
-    "split-runs": "adec0e2ef8213432c942fd42dad62f557b2873b58ffcaf059c3609901903f895",
-    "unsupported": "ffd9c96be447f289ef481d13151f78270183d5204b8918b7e25eb5b6adf62d42",
+    "base": "541069f80e98a68bcaafcfbebff17776904c80c735bd1c31038f45e131be9f04",
+    "new-field": "47399f87de0f65062599ffc809cd2d4d5de79f717d02b8cfeb1af1730ae1ea91",
+    "reordered": "663cbdaaacad03b93f488a38e95333505f3a41bf2f5c1537be3ef955c00b65d4",
+    "example-values": "72da9d342c951521b3690f23e76002f1dba1af951d2e7eb191560d6823d88394",
+    "instructions": "de0345f898cb4cc36f918e307e9223bf7fb9b4b829c105080a3a74019de820a0",
+    "split-runs": "86696c855317d255ee8ae4b1070cef1119c39ca2a77b2ba5352a885524a373e2",
+    "unsupported": "a8630cc4b810cbae48879713c6c348e550d2702766d8d76e4576f07eedc7c6d3",
 }
 
 
